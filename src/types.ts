@@ -1,0 +1,117 @@
+// Tous les types de données de l'application.
+// Nommage explicite pour faciliter la lecture et la maintenance (MCA 1 & 2).
+
+export type CompetitionMode = 'montante' | 'tournoi'
+
+/** strict : pools de taille fixe ; permissive : évite les pools de 2 (sauf label de 2 membres). */
+export type PoolMode = 'strict' | 'permissive'
+
+export interface Section {
+  id: string
+  name: string
+  /** Classes admises dans cette section (vide = toutes les classes) */
+  classes: string[]
+}
+
+/** Réglage d'une catégorie pour UNE section. */
+export interface CategoryRule {
+  isActive: boolean // la catégorie existe-t-elle dans cette section ?
+  minScore: number // score minimum admis
+  maxScore: number // score maximum admis
+  part1DurationSeconds: number // durée de la partie 1 (secondes)
+  part2DurationSeconds: number // durée de la partie 2 (secondes)
+}
+
+export interface Category {
+  id: string
+  name: string
+  /** clé = id de section */
+  rules: Record<string, CategoryRule>
+}
+
+export interface OffPeriod {
+  startDate: string // AAAA-MM-JJ
+  endDate: string
+}
+
+/** Informations supplémentaires affichées dans le planning (le nom du participant est toujours affiché). */
+export interface PlanDisplay {
+  showLabel: boolean
+  showPool: boolean
+  showCategory: boolean
+  showClass: boolean
+}
+
+/** Configuration des bonus de rapport (MCA 3). Ces points n'interviennent pas dans les scores de match. */
+export interface BonusPointsConfig {
+  pointsForVictory: number // défaut 3
+  pointsForDefeat: number // défaut 1
+  pointsForElimination: number // défaut 5
+}
+
+export interface Competition {
+  id: string
+  name: string
+  startDate: string
+  endDate: string
+  inactivePeriods: OffPeriod[]
+  mode: CompetitionMode
+  poolSize: number
+  poolMode: PoolMode
+  sections: Section[]
+  categories: Category[]
+  labels: string[]
+  planDisplay: PlanDisplay
+  bonusPoints: BonusPointsConfig // MCA 3 : configuration des bonus
+}
+
+export interface Participant {
+  id: string
+  code: string
+  lastName: string // nom
+  firstName: string // prénom
+  sectionId: string
+  className: string // classe
+  label: string
+  level: number
+  forfeit?: boolean // forfait pour tous les matchs à venir
+  bonusPoints: number // MCA 3 : points de bonus accumulés (rapports)
+}
+
+export interface Match {
+  id: string
+  stage: string
+  participantAId: string // id participant A
+  participantBId: string // id participant B
+  scoresPart1A: (number | null)[] // 3 scores partie 1
+  scoresPart1B: (number | null)[]
+  scorePart2A: number | null // score partie 2
+  scorePart2B: number | null
+  factorA: number // facteur du participant A pour CE match (1 par défaut)
+  factorB: number
+  forfeitA: boolean // A déclaré forfait
+  forfeitB: boolean
+  finalScoreA: number // score final calculé
+  finalScoreB: number
+  isDone: boolean
+  scheduledDay?: string // jour planifié AAAA-MM-JJ
+  validatedAt?: string // jour de validation
+}
+
+export interface CompetitionData {
+  competition: Competition
+  participants: Participant[]
+  matches: Match[]
+  /** tournoi : pools par groupe (clé = "section|categorie|label") */
+  pools: Record<string, string[][]>
+  /** vainqueurs par étape */
+  winners: Record<string, string>
+  /** étapes déjà générées */
+  completedStages: Record<string, number>
+  isStarted: boolean
+}
+
+export interface AppState {
+  currentCompetitionId: string
+  competitions: Record<string, CompetitionData>
+}

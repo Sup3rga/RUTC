@@ -1,0 +1,34 @@
+import { useState } from 'react'
+import { Input } from '@heroui/react'
+import type { CompetitionData, CompetitionMode, PoolMode } from '@/types'
+import { updateActiveCompetition } from '@/lib/store'
+import { parseLabels, resetCompetition } from '@/lib/factory'
+import Section from '@/components/common/Section'
+import DateField from '@/components/common/DateField'
+import SimpleSelect from '@/components/common/SimpleSelect'
+
+const POOL_MODES = [{ value: 'strict', label: 'Strict (pools de taille fixe)' }, { value: 'permissive', label: 'Permissif (évite les pools de 2)' }]
+const MODES = [{ value: 'montante', label: 'La montée' }, { value: 'tournoi', label: 'Tournoi' }]
+
+export default function CompetitionSettings({ competitionData }: { competitionData: CompetitionData }) {
+  const competition = competitionData.competition
+  const [labels, setLabels] = useState(competition.labels.join(','))
+
+  return (
+    <Section title={`Configuration de « ${competition.name} »`}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Input label="Nom" variant="bordered" value={competition.name} onValueChange={(v) => updateActiveCompetition((x) => { x.competition.name = v })} />
+        <DateField label="Date de début" value={competition.startDate} onChange={(v) => updateActiveCompetition((x) => { x.competition.startDate = v })} />
+        <DateField label="Date de fin" value={competition.endDate} min={competition.startDate || undefined} onChange={(v) => updateActiveCompetition((x) => { x.competition.endDate = v })} />
+        <SimpleSelect label="Mode" value={competition.mode} options={MODES} isDisabled={competitionData.isStarted}
+          onChange={(v) => updateActiveCompetition((x) => { x.competition.mode = v as CompetitionMode; resetCompetition(x) })} />
+        <Input label="Personnes par pool (tournoi)" type="number" variant="bordered" value={String(competition.poolSize)} isDisabled={competitionData.isStarted}
+          onValueChange={(v) => updateActiveCompetition((x) => { x.competition.poolSize = Math.max(3, Number(v) || 3); x.pools = {} })} />
+        <SimpleSelect label="Mode des pools (tournoi)" value={competition.poolMode || 'strict'} options={POOL_MODES} isDisabled={competitionData.isStarted}
+          onChange={(v) => updateActiveCompetition((x) => { x.competition.poolMode = v as PoolMode; x.pools = {} })} />
+        <Input label="Labels (séparés par des virgules)" variant="bordered" value={labels} onValueChange={setLabels}
+          onBlur={() => updateActiveCompetition((x) => { x.competition.labels = parseLabels(labels) })} />
+      </div>
+    </Section>
+  )
+}

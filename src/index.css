@@ -1,0 +1,30 @@
+@import "tailwindcss";
+@plugin "./hero.ts";
+@source "../node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}";
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-navy: #141c3a;
+  --color-sand: #f9e3a5;
+  --color-sky: #b4cde8;
+  --color-gold: #c8981a;
+}
+
+body { @apply bg-background text-foreground antialiased; }
+
+/* Impression PDF : on cache tout ce qui porte la classe no-print */
+@media print {
+  .no-print { display: none !important; }
+  main { padding: 0 !important; }
+}
+
+/* Conserver les couleurs de fond à l'impression (classements des pools, etc.) */
+.print-exact { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* Résultats du jour : la feuille (dans <body>, hors de l'appli) n'existe qu'à l'impression, quand body a la classe print-day */
+#print-sheet { display: none; }
+@media print {
+  body.print-day #root { display: none !important; }
+  body.print-day #print-sheet { display: block; }
+}
