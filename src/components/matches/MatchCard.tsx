@@ -51,21 +51,30 @@ export default function MatchCard({ competitionData, match }: { competitionData:
         const participant = data.participants.find((p) => p.id === id)
         if (participant) participant.bonusPoints = (participant.bonusPoints || 0) + points
       }
+      target.bonusPointsA = 0
+      target.bonusPointsB = 0
       if (target.forfeitA && target.forfeitB) {
         // double forfait : personne ne gagne de bonus
       } else if (target.forfeitA || target.forfeitB) {
-        give(target.forfeitA ? target.participantBId : target.participantAId, bonus.pointsForVictory)
+        if (target.forfeitA) target.bonusPointsB = bonus.pointsForVictory
+        else target.bonusPointsA = bonus.pointsForVictory
       } else if (isDraw(target)) {
         // Match nul : chacun reçoit la moyenne arrondie des points de victoire et de défaite
         const drawPoints = Math.round((bonus.pointsForVictory + bonus.pointsForDefeat) / 2)
-        give(target.participantAId, drawPoints)
-        give(target.participantBId, drawPoints)
+        target.bonusPointsA = drawPoints
+        target.bonusPointsB = drawPoints
       } else {
         const winnerId = determineMatchWinner(data.participants, target)
-        const loserId = winnerId === target.participantAId ? target.participantBId : target.participantAId
-        give(winnerId, bonus.pointsForVictory)
-        give(loserId, bonus.pointsForDefeat)
+        if (winnerId === target.participantAId) {
+          target.bonusPointsA = bonus.pointsForVictory
+          target.bonusPointsB = bonus.pointsForDefeat
+        } else {
+          target.bonusPointsB = bonus.pointsForVictory
+          target.bonusPointsA = bonus.pointsForDefeat
+        }
       }
+      give(target.participantAId, target.bonusPointsA)
+      give(target.participantBId, target.bonusPointsB)
 
       progressCompetition(data)
     })

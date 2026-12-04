@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { emit as emitToWindows, listen } from '@tauri-apps/api/event'
 import type { AppState } from '@/types'
 import { dbLoadAll, dbSaveCompetitionData, dbDeleteCompetition } from '@/lib/database'
+import * as Factory from '@/lib/factory'
 
 /* ------------------------------------------------------------------ */
 /*  Magasin de données persistant (SQLite côté Rust + cache mémoire)   */
@@ -214,8 +215,23 @@ window.addEventListener('storage', (e) => {
 })
 
 /** Modifie la compétition active et persiste dans SQLite. */
-export const updateActiveCompetition = (mutate: (data: import('@/types').CompetitionData) => void) =>
+export const updateActiveCompetition = (mutate: (data: import('@/types').CompetitionData) => void) => {
   competitionStore.set((s) => {
     const active = s.competitions[s.currentCompetitionId]
     if (active) mutate(active)
   })
+}
+
+/** Annule le lancement d'une compétition si aucun match n'est encore joué. */
+export const cancelCompetitionLaunch = (competitionId: string): boolean => {
+  const state = competitionStore.get()
+  const data = state.competitions[competitionId]
+  if (!data) return false
+  const result = Factory.cancelCompetitionLaunch(data)
+  if (result) {
+    competitionStore.set((s) => {
+      s.competitions[competitionId] = data
+    })
+  }
+  return result
+}

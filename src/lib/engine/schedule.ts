@@ -1,6 +1,8 @@
 // Planification automatique des matchs sur les jours disponibles.
 import type { CompetitionData } from '@/types'
 import { addDays, availableDays, currentDate } from '../dates'
+import { buildGroups, findParticipantCategory } from './groups'
+import type { Participant } from '@/types'
 
 /** Jours où l'on peut jouer : début..fin sans week-ends ni périodes d'inactivité, à partir d'aujourd'hui. */
 export function playableDaysOf(data: CompetitionData): string[] {
@@ -63,6 +65,83 @@ function planAssignments(data: CompetitionData, perDay: number) {
     else unplaced++
   })
   return { assignments, unplaced }
+}
+
+/** Calcule le niveau moyen d'un pool de participants. */
+function poolAverageLevel(pool: string[], participants: Participant[]): number {
+  if (pool.length === 0) return 0
+  const levels = pool.map((id) => {
+    const p = participants.find((x) => x.id === id)
+    return p ? p.level : 0
+  })
+  return levels.reduce((sum, val) => sum + val, 0) / levels.length
+}
+
+/** Planifie le premier match de chaque pool dans l'ordre spécifié.
+ *  L'ordre peut être 'ascending' (niveaux élevés d'abord), 'descending' (niveaux bas d'abord), ou 'random'.
+ *  Retourne les matchs planifiés.
+ */
+export function planFirstPoolMatches(data: CompetitionData) {
+  const participants = data.participants
+  const groups = buildGroups(data)
+  const assignments: [string, string][] = []
+
+  // Récupérer l'ordre de planification depuis la configuration
+  const order = data.competition.poolSchedulingOrder || 'ascending'
+
+  // Collecter toutes les pools avec leurs participants et niveaux moyens
+  const poolsToSchedule: { groupKey: string, pool: string[], avgLevel: number }[] = []
+
+  groups.forEach((list, groupKey) => {
+    const pools = data.pools[groupKey]
+    if (!pools) return
+
+    pools.forEach((pool) => {
+      const avgLevel = poolAverageLevel(pool, participants)
+      poolsToSchedule.push({ groupKey, pool, avgLevel })
+    })
+  })
+
+  // Trier les pools selon l'ordre spécifié
+  let sortedPools: typeof poolsToSchedule
+  if (order === 'ascending') {
+    // Croissant : on commence avec les pools avec les plus haut levels initiaux
+    // = trier par niveau moyen décroissant
+    sortedPools = poolsToSchedule.sort((a, b) => b.avgLevel - a.avgLevel)
+  } else if (order === 'descending') {
+    // Décroissant : on commence par les pools avec les plus bas levels
+    sortedPools = poolsToSchedule.sort((a, b) => a.avgLevel - b.avgLevel)
+  } else {
+    // Aléatoire : mélanger (Fisher-Yates)
+    const shuffled = [...poolsToSchedule]
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+    }
+    sortedPools = shuffled
+  }
+
+  // Planifier le premier match de chaque pool
+  const scheduler = new Scheduler(playableDaysOf(data), (data.competition.maxMatchesPerDay ?? 4), data.competition.minRestDays)
+
+  // D'abord enregistrer les matches déjà planifiés
+  data.matches.filter((m) => m.scheduledDay).forEach((m) => scheduler.seed(m.scheduledDay!, m.participantAId, m.participantBId))
+
+  // Puis planifier les premiers matches des pools dans l'ordre trié
+  sortedPools.forEach(({ pool }) => {
+    if (pool.length >= 2) {
+      const a = pool[0]
+      const b = pool[1]
+      const day = scheduler.place(a, b)
+      if (day) {
+        // Utiliser un ID descriptif pour le match de pool
+        const matchId = `pool-${pool[0]}-${pool[1]}`
+        assignments.push([matchId, day])
+      }
+    }
+  })
+
+  return { assignments }
 }
 
 /**

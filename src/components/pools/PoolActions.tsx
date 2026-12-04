@@ -1,8 +1,8 @@
 import { Button } from '@heroui/react'
 import { askConfirm } from '@/components/common/ConfirmHost'
-import { Play, Printer } from 'lucide-react'
+import { Play, Printer, Undo2 } from 'lucide-react'
 import type { CompetitionData } from '@/types'
-import { updateActiveCompetition } from '@/lib/store'
+import { updateActiveCompetition, cancelCompetitionLaunch } from '@/lib/store'
 import { progressCompetition } from '@/lib/engine/advance'
 import { findParticipantCategory, buildGroups } from '@/lib/engine/groups'
 import { formatDate } from '@/lib/dates'
@@ -55,9 +55,27 @@ export default function PoolActions({ competitionData }: { competitionData: Comp
     })
   }
 
+  const undoLaunch = async () => {
+    const ok = await askConfirm({
+      title: 'Annuler le lancement',
+      message: 'Aucun match ne doit avoir été joué. Les matchs et pools générés seront supprimés, mais la compétition et ses participants seront conservés. Continuer ?',
+      confirmLabel: 'Annuler le lancement',
+      danger: true,
+    })
+    if (!ok) return
+    if (!cancelCompetitionLaunch(competitionData.competition.id)) {
+      alert('Impossible : au moins un match a déjà été joué, ou la compétition n’est pas lancée.')
+    }
+  }
+
   return (
     <div className="no-print mb-4 flex flex-wrap gap-2">
       {isTournament && <Button variant="bordered" isDisabled={competitionData.isStarted} onPress={() => updateActiveCompetition((x) => generatePools(x))}>Générer les pools</Button>}
+      {competitionData.isStarted && !competitionData.matches.some((m) => m.isDone || m.scoresPart1A.some((v) => v !== null) || m.scoresPart1B.some((v) => v !== null) || m.scorePart2A !== null || m.scorePart2B !== null) && (
+        <Button color="warning" variant="flat" startContent={<Undo2 size={16} />} onPress={undoLaunch}>
+          Annuler le lancement
+        </Button>
+      )}
       <Button color="primary" startContent={<Play size={16} />} onPress={startCompetition}>{competitionData.isStarted ? 'Relancer' : 'Lancer la compétition'}</Button>
       <Button variant="bordered" startContent={<Printer size={16} />} onPress={() => window.print()}>Imprimer / PDF</Button>
     </div>

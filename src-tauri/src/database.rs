@@ -32,7 +32,17 @@ pub struct Competition {
   pub labels: Value,
   pub plan_display: Value,
   pub bonus_points: Value,
+  #[serde(default = "default_pool_scheduling_order")]
+  pub pool_scheduling_order: String,
+  #[serde(default = "default_true")]
+  pub preemptive_pool_scheduling: bool,
+  #[serde(default = "default_max_matches_per_day")]
+  pub max_matches_per_day: i32,
 }
+fn default_pool_scheduling_order() -> String { "ascending".to_string() }
+fn default_true() -> bool { true }
+fn default_max_matches_per_day() -> i32 { 4 }
+
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -80,6 +90,10 @@ pub struct Match {
   pub scheduled_day: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub validated_at: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub bonus_points_a: Option<i32>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub bonus_points_b: Option<i32>,
 }
 
 fn default_pool_mode() -> String { "strict".to_string() }
@@ -167,7 +181,10 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
       categories TEXT NOT NULL DEFAULT '[]',
       labels TEXT NOT NULL DEFAULT '[]',
       plan_display TEXT NOT NULL DEFAULT '{}',
-      bonus_points TEXT NOT NULL DEFAULT '{}'
+      bonus_points TEXT NOT NULL DEFAULT '{}',
+      pool_scheduling_order TEXT NOT NULL DEFAULT 'ascending',
+      preemptive_pool_scheduling INTEGER NOT NULL DEFAULT 1,
+      max_matches_per_day INTEGER NOT NULL DEFAULT 4
     );
 
     CREATE TABLE IF NOT EXISTS participants (
@@ -204,6 +221,8 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
       is_done INTEGER NOT NULL DEFAULT 0,
       scheduled_day TEXT,
       validated_at TEXT,
+      bonus_points_a INTEGER,
+      bonus_points_b INTEGER,
       FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE
     );
 
@@ -219,11 +238,26 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
       .execute("ALTER TABLE competitions ADD COLUMN state TEXT NOT NULL DEFAULT '{}'", [])
       .map_err(|e| e.to_string())?;
   }
+  if !has_column(conn, "matches", "bonus_points_a")? {
+    conn.execute("ALTER TABLE matches ADD COLUMN bonus_points_a INTEGER", []).map_err(|e| e.to_string())?;
+  }
+  if !has_column(conn, "matches", "bonus_points_b")? {
+    conn.execute("ALTER TABLE matches ADD COLUMN bonus_points_b INTEGER", []).map_err(|e| e.to_string())?;
+  }
   // Migration : mode des pools (strict / permissive)
   if !has_column(conn, "competitions", "pool_mode")? {
     conn
       .execute("ALTER TABLE competitions ADD COLUMN pool_mode TEXT NOT NULL DEFAULT 'strict'", [])
       .map_err(|e| e.to_string())?;
+  }
+  if !has_column(conn, "competitions", "pool_scheduling_order")? {
+    conn.execute("ALTER TABLE competitions ADD COLUMN pool_scheduling_order TEXT NOT NULL DEFAULT 'ascending'", []).map_err(|e| e.to_string())?;
+  }
+  if !has_column(conn, "competitions", "preemptive_pool_scheduling")? {
+    conn.execute("ALTER TABLE competitions ADD COLUMN preemptive_pool_scheduling INTEGER NOT NULL DEFAULT 1", []).map_err(|e| e.to_string())?;
+  }
+  if !has_column(conn, "competitions", "max_matches_per_day")? {
+    conn.execute("ALTER TABLE competitions ADD COLUMN max_matches_per_day INTEGER NOT NULL DEFAULT 4", []).map_err(|e| e.to_string())?;
   }
   // Migration : jours de repos minimum entre deux matchs d'un participant
   if !has_column(conn, "competitions", "min_rest_days")? {
@@ -264,7 +298,7 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
 
   let mut stmt = conn
     .prepare(
-      "SELECT id, name, start_date, end_date, mode, pool_size, inactive_periods, sections, categories, labels, plan_display, bonus_points, state, pool_mode, min_rest_days
+      "SELECT id, name, start_date, end_date, mode, pool_size, inactive_periods, sections, categories, labels, plan_display, bonus_points, state, pool_mode, min_rest_days, pool_scheduling_order, preemptive_pool_scheduling, max_matches_per_day
        FROM competitions ORDER BY rowid",
     )
     .map_err(e)?;
@@ -286,6 +320,9 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
         labels: parse_json(&row.get::<_, String>(9)?, arr()),
         plan_display: parse_json(&row.get::<_, String>(10)?, obj()),
         bonus_points: parse_json(&row.get::<_, String>(11)?, obj()),
+        pool_scheduling_order: row.get(15)?,
+        preemptive_pool_scheduling: row.get::<_, i32>(16)? != 0,
+        max_matches_per_day: row.get(17)?,
       };
       Ok(CompetitionData {
         competition,
@@ -312,7 +349,7 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
   let mut mstmt = conn
     .prepare(
       "SELECT id, stage, participant_a_id, participant_b_id, scores_part1_a, scores_part1_b, score_part2_a, score_part2_b,
-              factor_a, factor_b, forfeit_a, forfeit_b, final_score_a, final_score_b, is_done, scheduled_day, validated_at
+              factor_a, factor_b, forfeit_a, forfeit_b, final_score_a, final_score_b, is_done, scheduled_day, validated_at, bonus_points_a, bonus_points_b
        FROM matches WHERE competition_id = ?1 ORDER BY rowid",
     )
     .map_err(e)?;
@@ -359,6 +396,8 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
           is_done: row.get::<_, i32>(14)? != 0,
           scheduled_day: row.get(15)?,
           validated_at: row.get(16)?,
+          bonus_points_a: row.get(17)?,
+          bonus_points_b: row.get(18)?,
         })
       })
       .map_err(e)?;
@@ -388,20 +427,23 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
   // UPSERT (et non INSERT OR REPLACE : REPLACE supprime la ligne et, avec les clés étrangères, ses enfants).
   tx.execute(
     r#"INSERT INTO competitions
-      (id, name, start_date, end_date, mode, pool_size, inactive_periods, sections, categories, labels, plan_display, bonus_points, state, pool_mode, min_rest_days)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+      (id, name, start_date, end_date, mode, pool_size, inactive_periods, sections, categories, labels, plan_display, bonus_points, state, pool_mode, min_rest_days, pool_scheduling_order, preemptive_pool_scheduling, max_matches_per_day)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name, start_date = excluded.start_date, end_date = excluded.end_date,
         mode = excluded.mode, pool_size = excluded.pool_size,
         inactive_periods = excluded.inactive_periods, sections = excluded.sections,
         categories = excluded.categories, labels = excluded.labels,
         plan_display = excluded.plan_display, bonus_points = excluded.bonus_points,
-        state = excluded.state, pool_mode = excluded.pool_mode, min_rest_days = excluded.min_rest_days"#,
+        state = excluded.state, pool_mode = excluded.pool_mode, min_rest_days = excluded.min_rest_days,
+        pool_scheduling_order = excluded.pool_scheduling_order,
+        preemptive_pool_scheduling = excluded.preemptive_pool_scheduling,
+        max_matches_per_day = excluded.max_matches_per_day"#,
     params![
       c.id, c.name, c.start_date, c.end_date, c.mode, c.pool_size,
       to_json(&c.inactive_periods), to_json(&c.sections), to_json(&c.categories),
       to_json(&c.labels), to_json(&c.plan_display), to_json(&c.bonus_points),
-      to_json(&state), c.pool_mode, c.min_rest_days,
+      to_json(&state), c.pool_mode, c.min_rest_days, c.pool_scheduling_order, c.preemptive_pool_scheduling as i32, c.max_matches_per_day,
     ],
   )
   .map_err(e)?;
@@ -428,8 +470,8 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
     let mut mins = tx
       .prepare(
         "INSERT INTO matches (id, competition_id, stage, participant_a_id, participant_b_id, scores_part1_a, scores_part1_b,
-           score_part2_a, score_part2_b, factor_a, factor_b, forfeit_a, forfeit_b, final_score_a, final_score_b, is_done, scheduled_day, validated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+           score_part2_a, score_part2_b, factor_a, factor_b, forfeit_a, forfeit_b, final_score_a, final_score_b, is_done, scheduled_day, validated_at, bonus_points_a, bonus_points_b)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
       )
       .map_err(e)?;
     for m in &data.matches {
@@ -439,7 +481,7 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
           to_json(&m.scores_part1_a), to_json(&m.scores_part1_b),
           m.score_part2_a, m.score_part2_b, m.factor_a, m.factor_b,
           m.forfeit_a as i32, m.forfeit_b as i32, m.final_score_a, m.final_score_b,
-          m.is_done as i32, m.scheduled_day, m.validated_at,
+          m.is_done as i32, m.scheduled_day, m.validated_at, m.bonus_points_a, m.bonus_points_b,
         ])
         .map_err(e)?;
     }

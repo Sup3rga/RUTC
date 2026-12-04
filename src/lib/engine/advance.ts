@@ -39,6 +39,22 @@ export function progressCompetition(data: CompetitionData) {
   if (!data.isStarted) return
   const groups = buildGroups(data)
   const isTournament = data.competition.mode === 'tournoi'
+  const poolOrder = data.competition.poolSchedulingOrder || 'ascending'
+  const preemptive = data.competition.preemptivePoolScheduling !== false
+  const levelOf = (id: string) => data.participants.find((p) => p.id === id)?.level ?? 0
+  const average = (ids: string[]) => ids.length ? ids.reduce((sum, id) => sum + levelOf(id), 0) / ids.length : 0
+  const orderedGroups = [...groups.entries()].sort((a, b) => {
+    if (!isTournament || !preemptive || poolOrder === 'random') return 0
+    const av = average((data.pools[a[0]] || []).flat())
+    const bv = average((data.pools[b[0]] || []).flat())
+    return poolOrder === 'ascending' ? bv - av : av - bv
+  })
+  if (isTournament && preemptive && poolOrder === 'random') {
+    for (let i = orderedGroups.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[orderedGroups[i], orderedGroups[j]] = [orderedGroups[j], orderedGroups[i]]
+    }
+  }
   let changed = true
 
   const matchesOfStage = (stage: string) => data.matches.filter((m) => m.stage === stage)
@@ -82,11 +98,33 @@ export function progressCompetition(data: CompetitionData) {
     if (!data.winners[stage] && isStageComplete(stage)) { data.winners[stage] = topScorer(stage); changed = true }
   }
 
+  // En mode préemptif, créer réellement le premier match de chaque pool dans un ordre global.
+  // L'ordre d'insertion est ensuite conservé par le planificateur des dates.
+  if (isTournament && preemptive) {
+    const initialMatches = [...groups.entries()].flatMap(([groupKey]) =>
+      (data.pools[groupKey] || []).map((members, index) => ({
+        stage: `${groupKey}|p${index}`, members, level: average(members),
+      })).filter((pool) => pool.members.length >= 2 && !matchesOfStage(pool.stage).length)
+    )
+    if (poolOrder === 'ascending') initialMatches.sort((a, b) => b.level - a.level)
+    else if (poolOrder === 'descending') initialMatches.sort((a, b) => a.level - b.level)
+    else {
+      for (let i = initialMatches.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[initialMatches[i], initialMatches[j]] = [initialMatches[j], initialMatches[i]]
+      }
+    }
+    initialMatches.forEach(({ stage, members }) => {
+      data.completedStages[stage] = 1
+      addMatch(stage, members[0], members[1])
+    })
+  }
+
   while (changed) {
     changed = false
     const sectionFinals = new Map<string, string[]>() // "sec|cat" -> clés de groupes
 
-    groups.forEach((list, groupKey) => {
+    orderedGroups.forEach(([groupKey, list]) => {
       const qualifiedKey = groupKey + '|L'
       const participantIds = list.map((p) => p.id)
       const memberCount = idsLength(participantIds)
@@ -112,9 +150,43 @@ export function progressCompetition(data: CompetitionData) {
         } else {
           // ----- Tournoi : pools, puis pool des gagnants s'il y en a plusieurs
           const pools = data.pools[groupKey] || []
-          pools.forEach((poolMembers, poolIndex) => {
+          const orderedPools = pools.map((members, index) => ({ members, index, level: average(members) }))
+          if (preemptive) {
+            if (poolOrder === 'ascending') orderedPools.sort((a, b) => b.level - a.level)
+            else if (poolOrder === 'descending') orderedPools.sort((a, b) => a.level - b.level)
+            else {
+              for (let i = orderedPools.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1))
+                ;[orderedPools[i], orderedPools[j]] = [orderedPools[j], orderedPools[i]]
+              }
+            }
+          }
+          orderedPools.forEach(({ members: poolMembers, index: poolIndex }) => {
             const stage = `${groupKey}|p${poolIndex}`
-            markStageDone(stage, () => roundRobin(stage, poolMembers, true))
+            if (!preemptive) {
+              markStageDone(stage, () => roundRobin(stage, poolMembers, true))
+            } else {
+              markStageDone(stage, () => {
+                if (poolMembers.length < 2) return
+                addMatch(stage, poolMembers[0], poolMembers[1])
+              })
+              const stageMatches = matchesOfStage(stage)
+              const restKey = `${stage}|restGenerated`
+              if (stageMatches.length && stageMatches[0].isDone && !data.completedStages[restKey]) {
+                data.completedStages[restKey] = 1
+                if (poolMembers.length === 2) {
+                  addMatch(stage, poolMembers[1], poolMembers[0])
+                } else {
+                  for (let i = 0; i < poolMembers.length; i++) {
+                    for (let j = i + 1; j < poolMembers.length; j++) {
+                      if ((i === 0 && j === 1)) continue
+                      addMatch(stage, poolMembers[i], poolMembers[j])
+                    }
+                  }
+                }
+                changed = true
+              }
+            }
             finalizeStage(stage)
           })
           if (pools.length && pools.every((_, i) => data.winners[`${groupKey}|p${i}`])) {

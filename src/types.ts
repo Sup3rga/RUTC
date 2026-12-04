@@ -49,6 +49,9 @@ export interface BonusPointsConfig {
   pointsForElimination: number // défaut 5
 }
 
+/** Ordre de planification des pools de départ. */
+export type PoolSchedulingOrder = 'ascending' | 'descending' | 'random'
+
 export interface Competition {
   id: string
   name: string
@@ -64,6 +67,9 @@ export interface Competition {
   labels: string[]
   planDisplay: PlanDisplay
   bonusPoints: BonusPointsConfig // MCA 3 : configuration des bonus
+  poolSchedulingOrder: PoolSchedulingOrder // ordre de priorité des pools
+  preemptivePoolScheduling: boolean // planifier le premier match de chaque pool avant les suivants
+  maxMatchesPerDay: number // MCA 5 : maximum de matchs par jour
 }
 
 export interface Participant {
