@@ -1,0 +1,1 @@
+{"identifier":"default","windows":["main","presentation"],"permissions":["core:default","core:webview:allow-create-webview-window","core:window:allow-set-fullscreen","core:window:allow-close","dialog:default"]}

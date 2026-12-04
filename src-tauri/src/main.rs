@@ -1,0 +1,27 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod database;
+
+use std::sync::Mutex;
+use tauri::{Builder, Manager};
+
+fn main() {
+  Builder::default()
+    .plugin(tauri_plugin_dialog::init())
+    .setup(|app| {
+      let path = database::resolve_path(app.handle())?;
+      let conn = database::open(&path)?;
+      app.manage(database::Db(Mutex::new(conn), path));
+      Ok(())
+    })
+    .invoke_handler(tauri::generate_handler![
+      database::load_all,
+      database::save_competition_data,
+      database::delete_competition,
+      database::export_competitions,
+      database::read_competitions_file,
+      database::write_file,
+    ])
+    .run(tauri::generate_context!())
+    .expect("erreur au lancement");
+}
