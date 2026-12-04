@@ -27,6 +27,43 @@ const roundRobin = (ids: string[], homeAndAway: boolean): Pair[] => {
   return pairs
 }
 
+/** Même ordre de confrontations que le moteur advance.ts. */
+const buildPoolMatches = (ids: string[]): Pair[] => {
+  if (ids.length < 2) return []
+  if (ids.length === 2) return [[ids[0], ids[1]], [ids[1], ids[0]]]
+
+  const players: (string | null)[] = [
+    ids[0],
+    ...ids.slice(2),
+    ...(ids.length % 2 !== 0 ? [null] : []),
+    ids[1],
+  ]
+  const rounds: Pair[][] = []
+  const count = players.length
+
+  for (let day = 0; day < count - 1; day++) {
+    const matches: Pair[] = []
+    for (let i = 0; i < count / 2; i++) {
+      const a = players[i]
+      const b = players[count - 1 - i]
+      if (a !== null && b !== null) matches.push([a, b])
+    }
+    rounds.push(matches)
+
+    const first = players[0]
+    const rotating = players.slice(1)
+    rotating.unshift(rotating.pop()!)
+    players.splice(0, players.length, first, ...rotating)
+  }
+
+  return rounds.flat()
+}
+
+function poolAverageLevel(pool: string[], participants: CompetitionData['participants']): number {
+  if (!pool.length) return 0
+  return pool.reduce((sum, id) => sum + (participants.find((p) => p.id === id)?.level ?? 0), 0) / pool.length
+}
+
 function run(data: CompetitionData, pools: Record<string, string[][]>, days: string[], perDay: number) {
   const scheduler = new Scheduler(days, perDay, data.competition.minRestDays)
   const used = new Set<string>()
@@ -50,23 +87,64 @@ function run(data: CompetitionData, pools: Record<string, string[][]>, days: str
   const qualified = new Map<string, string>() // groupe -> qualifié
 
   // Vague 1 : montée (échelle) ou pools
-  for (const [key, list] of groups) {
-    const ids = list.map((p) => p.id)
-    if (!isTournament) {
-      const n = ids.length
-      if (n < 2) { qualified.set(key, ids[0]); continue }
-      const chain = `M|${key}` // le « vainqueur courant » de l'échelle
-      scheduler.setLast(chain, placeStage([[ids[n - 1], ids[n - 2]]]))
-      for (let k = 1; k <= n - 2; k++) placeStage([[chain, ids[n - 2 - k]]])
+  if (!isTournament) {
+    for (const [key, list] of groups) {
+      const ids = list.map((p) => p.id)
+      if (ids.length < 2) { qualified.set(key, ids[0]); continue }
+      const chain = `M|${key}`
+      scheduler.setLast(chain, placeStage([[ids[ids.length - 1], ids[ids.length - 2]]]))
+      for (let k = 1; k <= ids.length - 2; k++) placeStage([[chain, ids[ids.length - 2 - k]]])
       qualified.set(key, chain)
-    } else {
-      const winners = (pools[key] || []).map((pool, i) => {
-        if (pool.length < 2) return pool[0]
-        const id = `W|${key}|${i}`
-        scheduler.setLast(id, placeStage(roundRobin(pool, true)))
-        return id
-      })
+    }
+  } else {
+    const poolSchedules = [...groups].flatMap(([key]) =>
+      (pools[key] || []).map((pool, index) => ({
+        key,
+        index,
+        pool,
+        winnerId: pool.length < 2 ? pool[0] : `W|${key}|${index}`,
+        avgLevel: poolAverageLevel(pool, data.participants),
+        matches: buildPoolMatches(pool),
+        lastDay: '',
+      }))
+    )
+
+    const order = data.competition.poolSchedulingOrder || 'ascending'
+    if (order === 'ascending') poolSchedules.sort((a, b) => b.avgLevel - a.avgLevel)
+    else if (order === 'descending') poolSchedules.sort((a, b) => a.avgLevel - b.avgLevel)
+    else {
+      for (let i = poolSchedules.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[poolSchedules[i], poolSchedules[j]] = [poolSchedules[j], poolSchedules[i]]
+      }
+    }
+
+    // Même ordre d'insertion que advance.ts : un match de chaque pool, puis le suivant.
+    const maxMatches = Math.max(0, ...poolSchedules.map((pool) => pool.matches.length))
+    for (let matchIndex = 0; matchIndex < maxMatches; matchIndex++) {
+      for (const pool of poolSchedules) {
+        const match = pool.matches[matchIndex]
+        if (!match) continue
+        const day = scheduler.place(match[0], match[1])
+        if (day) {
+          total++
+          used.add(day)
+          if (day > pool.lastDay) pool.lastDay = day
+        } else {
+          total++
+          unplaced++
+        }
+      }
+    }
+
+    for (const [key] of groups) {
+      const winners = (pools[key] || []).map((pool, index) =>
+        pool.length < 2 ? pool[0] : `W|${key}|${index}`
+      )
       poolWinners.set(key, winners)
+    }
+    for (const pool of poolSchedules) {
+      if (pool.winnerId && pool.lastDay) scheduler.setLast(pool.winnerId, pool.lastDay)
     }
   }
 

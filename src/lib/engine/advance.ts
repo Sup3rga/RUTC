@@ -66,6 +66,52 @@ export function progressCompetition(data: CompetitionData) {
     data.matches.push(createMatch(data, stage, participantAId, participantBId))
 
   /**
+   * Construit les journées d'un pool en tournoi toutes rondes.
+   * Chaque participant rencontre chaque autre participant une fois.
+   * Avec 2 participants, le match retour est également généré.
+   */
+  const buildPoolRounds = (ids: string[]): [string, string][][] => {
+    if (ids.length < 2) return []
+
+    if (ids.length === 2) {
+      return [
+        [[ids[0], ids[1]]],
+        [[ids[1], ids[0]]],
+      ]
+    }
+
+    const players: (string | null)[] = [
+      ids[0],
+      ...ids.slice(2),
+      ...(ids.length % 2 !== 0 ? [null] : []),
+      ids[1],
+    ]
+
+    const rounds: [string, string][][] = []
+    const count = players.length
+
+    for (let day = 0; day < count - 1; day++) {
+      const dayMatches: [string, string][] = []
+
+      for (let i = 0; i < count / 2; i++) {
+        const a = players[i]
+        const b = players[count - 1 - i]
+        if (a !== null && b !== null) dayMatches.push([a, b])
+      }
+
+      rounds.push(dayMatches)
+
+      // Rotation circulaire en conservant le premier participant.
+      const first = players[0]
+      const rotating = players.slice(1)
+      rotating.unshift(rotating.pop()!)
+      players.splice(0, players.length, first, ...rotating)
+    }
+
+    return rounds
+  }
+
+  /**
    * Tous contre tous (un seul participant = qualifié d'office).
    * Un pool de 2 membres (hors finales) joue un match aller ET un match retour.
    */
@@ -98,25 +144,66 @@ export function progressCompetition(data: CompetitionData) {
     if (!data.winners[stage] && isStageComplete(stage)) { data.winners[stage] = topScorer(stage); changed = true }
   }
 
-  // En mode préemptif, créer réellement le premier match de chaque pool dans un ordre global.
-  // L'ordre d'insertion est ensuite conservé par le planificateur des dates.
+  // En mode préemptif, générer immédiatement tous les matchs des pools.
+  // L'insertion se fait par journées : premier match de chaque pool, puis deuxième, etc.
   if (isTournament && preemptive) {
-    const initialMatches = [...groups.entries()].flatMap(([groupKey]) =>
+    const poolSchedules = [...groups.entries()].flatMap(([groupKey]) =>
       (data.pools[groupKey] || []).map((members, index) => ({
-        stage: `${groupKey}|p${index}`, members, level: average(members),
-      })).filter((pool) => pool.members.length >= 2 && !matchesOfStage(pool.stage).length)
+        stage: `${groupKey}|p${index}`,
+        members,
+        level: average(members),
+        rounds: buildPoolRounds(members),
+      }))
     )
-    if (poolOrder === 'ascending') initialMatches.sort((a, b) => b.level - a.level)
-    else if (poolOrder === 'descending') initialMatches.sort((a, b) => a.level - b.level)
-    else {
-      for (let i = initialMatches.length - 1; i > 0; i--) {
+
+    // Ordre global des pools selon leur niveau moyen.
+    if (poolOrder === 'ascending') {
+      poolSchedules.sort((a, b) => b.level - a.level)
+    } else if (poolOrder === 'descending') {
+      poolSchedules.sort((a, b) => a.level - b.level)
+    } else {
+      for (let i = poolSchedules.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1))
-        ;[initialMatches[i], initialMatches[j]] = [initialMatches[j], initialMatches[i]]
+        ;[poolSchedules[i], poolSchedules[j]] = [poolSchedules[j], poolSchedules[i]]
       }
     }
-    initialMatches.forEach(({ stage, members }) => {
+
+    // Aplatir les journées de chaque pool tout en conservant leur ordre.
+    const scheduledPools = poolSchedules.map((pool) => ({
+      ...pool,
+      matches: pool.rounds.flat(),
+      existingPairs: new Set(
+        matchesOfStage(pool.stage).map((match) =>
+          pool.members.length === 2
+            ? `${match.participantAId}->${match.participantBId}`
+            : [match.participantAId, match.participantBId].sort().join('<->')
+        )
+      ),
+    }))
+
+    const maxMatches = Math.max(0, ...scheduledPools.map((pool) => pool.matches.length))
+
+    // Jour 1 : premier match de chaque pool ; jour 2 : deuxième match de chaque pool, etc.
+    for (let matchIndex = 0; matchIndex < maxMatches; matchIndex++) {
+      scheduledPools.forEach(({ stage, members, matches, existingPairs }) => {
+        data.completedStages[stage] = 1
+        const match = matches[matchIndex]
+        if (!match) return
+
+        const [participantAId, participantBId] = match
+        const pairKey = members.length === 2
+          ? `${participantAId}->${participantBId}`
+          : [participantAId, participantBId].sort().join('<->')
+        if (!existingPairs.has(pairKey)) {
+          addMatch(stage, participantAId, participantBId)
+          existingPairs.add(pairKey)
+        }
+      })
+    }
+
+    // Marquer aussi les pools sans match (un seul participant ou aucun match à générer).
+    scheduledPools.forEach(({ stage }) => {
       data.completedStages[stage] = 1
-      addMatch(stage, members[0], members[1])
     })
   }
 
@@ -163,30 +250,15 @@ export function progressCompetition(data: CompetitionData) {
           }
           orderedPools.forEach(({ members: poolMembers, index: poolIndex }) => {
             const stage = `${groupKey}|p${poolIndex}`
+
             if (!preemptive) {
               markStageDone(stage, () => roundRobin(stage, poolMembers, true))
-            } else {
-              markStageDone(stage, () => {
-                if (poolMembers.length < 2) return
-                addMatch(stage, poolMembers[0], poolMembers[1])
-              })
-              const stageMatches = matchesOfStage(stage)
-              const restKey = `${stage}|restGenerated`
-              if (stageMatches.length && stageMatches[0].isDone && !data.completedStages[restKey]) {
-                data.completedStages[restKey] = 1
-                if (poolMembers.length === 2) {
-                  addMatch(stage, poolMembers[1], poolMembers[0])
-                } else {
-                  for (let i = 0; i < poolMembers.length; i++) {
-                    for (let j = i + 1; j < poolMembers.length; j++) {
-                      if ((i === 0 && j === 1)) continue
-                      addMatch(stage, poolMembers[i], poolMembers[j])
-                    }
-                  }
-                }
-                changed = true
-              }
+            } else if (poolMembers.length === 1 && !data.winners[stage]) {
+              // Un pool d'un seul participant est gagné automatiquement.
+              data.winners[stage] = poolMembers[0]
+              changed = true
             }
+
             finalizeStage(stage)
           })
           if (pools.length && pools.every((_, i) => data.winners[`${groupKey}|p${i}`])) {
