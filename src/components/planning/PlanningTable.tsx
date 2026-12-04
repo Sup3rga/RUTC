@@ -1,7 +1,7 @@
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@heroui/react'
 import type { CompetitionData, Match } from '@/types'
 import { updateActiveCompetition } from '@/lib/store'
-import { formatDate, isInactiveDay } from '@/lib/dates'
+import { currentDate, formatDate } from '@/lib/dates'
 import { matchDetails, participantFullName } from '@/lib/engine/labels'
 import DateField from '@/components/common/DateField'
 import PrintHeader from '@/components/common/PrintHeader'
@@ -31,8 +31,11 @@ export default function PlanningTable({ competitionData, rows, resetKey, printMo
     { key: 'result', label: 'Résultat' },
   ]
 
-  const setDay = (id: string, iso: string) =>
-    updateActiveCompetition((data) => { const match = data.matches.find((k) => k.id === id)!; if (iso) match.scheduledDay = iso; else delete match.scheduledDay })
+  // Aucune contrainte sur la date (week-ends, périodes d'inactivité, fin de compétition…), sauf : pas vers le passé.
+  const setDay = (id: string, iso: string) => {
+    if (iso && iso < currentDate()) return alert('Impossible de choisir une date passée.')
+    void updateActiveCompetition((data) => { const match = data.matches.find((k) => k.id === id)!; if (iso) match.scheduledDay = iso; else delete match.scheduledDay })
+  }
 
   const cell = (match: Match, key: string) => {
     const info = matchDetails(competitionData, match)
@@ -43,8 +46,7 @@ export default function PlanningTable({ competitionData, rows, resetKey, printMo
           <span className="hidden print:inline">{formatDate(match.scheduledDay)}</span>
           <div className="print:hidden">
             <DateField size="sm" className="w-56" label="Date du match" value={match.scheduledDay || ''}
-              min={competitionData.competition.startDate || undefined} max={competitionData.competition.endDate || undefined}
-              isDateUnavailable={(iso) => isInactiveDay(competitionData.competition, iso)} onChange={(iso) => setDay(match.id, iso)} />
+              min={currentDate()} onChange={(iso) => setDay(match.id, iso)} />
           </div>
         </>
       )

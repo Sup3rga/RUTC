@@ -27,6 +27,7 @@ export function newCompetition(f: NewCompetitionForm): CompetitionData {
       mode: f.mode,
       poolSize: Math.max(3, Number(f.poolSize) || 3),
       poolMode: f.poolMode || 'strict',
+      minRestDays: 0,
       sections: [{ id: 's1', name: 'Section 1', classes: [] }],
       categories: [],
       labels: parseLabels(f.labels),

@@ -16,12 +16,12 @@ function CircularProgress({ remainingSeconds, totalSeconds, part }: { remainingS
   const isCritical = remainingSeconds <= 10
 
   return (
-    <div className="flex flex-col items-center justify-center mt-4">
-      <svg width={radius * 2 + 40} height={radius * 2 + 40} className="transform -rotate-90">
-        <circle cx={radius + 20} cy={radius + 20} r={radius} stroke="#eef0f6" strokeWidth="14" fill="none" />
+    <div className="flex flex-col items-center justify-center mt-4 rotate-90">
+      <svg width={radius * 2 + 20} height={radius * 2 + 20} className="transform -rotate-90">
+        <circle cx={radius + 10} cy={radius + 10} r={radius} stroke="#eef0f6" strokeWidth="14" fill="none" />
         <circle
-          cx={radius + 20}
-          cy={radius + 20}
+          cx={radius + 10}
+          cy={radius + 10}
           r={radius}
           stroke={isCritical ? '#c00000' : '#c8981a'}
           strokeWidth="14"
@@ -32,8 +32,8 @@ function CircularProgress({ remainingSeconds, totalSeconds, part }: { remainingS
           className="transition-all duration-200"
         />
         <text
-          x={radius + 20}
-          y={radius + 28}
+          x={radius + 10}
+          y={radius + 14}
           textAnchor="middle"
           fontSize="32"
           fontWeight="semibold"
@@ -43,8 +43,8 @@ function CircularProgress({ remainingSeconds, totalSeconds, part }: { remainingS
           {formatTime(remainingSeconds)}
         </text>
         <text
-          x={radius + 20}
-          y={radius + 60}
+          x={radius + 10}
+          y={radius + 30}
           textAnchor="middle"
           fontSize="14"
           className="text-slate-500"

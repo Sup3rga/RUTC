@@ -36,4 +36,3 @@ src/
 ```
 Les compétitions sont dans une base SQLite `rutc.db` située dans le dossier de données de l'application (hors du projet).
 Seuls les minuteurs et les images de fond restent en localStorage (clés `rutc2.*`).
-# RUTC

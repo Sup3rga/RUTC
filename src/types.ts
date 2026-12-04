@@ -58,6 +58,7 @@ export interface Competition {
   mode: CompetitionMode
   poolSize: number
   poolMode: PoolMode
+  minRestDays: number // jours de repos minimum entre deux matchs d'un même participant (0 = aucun)
   sections: Section[]
   categories: Category[]
   labels: string[]

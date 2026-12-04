@@ -14,8 +14,8 @@ function PoolTable({ data, stage, ids }: { data: CompetitionData; stage: string;
   const qualified = data.winners[stage]
 
   return (
-    <div className="print-exact w-full min-w-[330px] max-w-[460px] flex-1 overflow-hidden rounded-md text-white shadow-md">
-      <div className={`${GRID} bg-gradient-to-r from-[#0e86b4] to-[#1e63c8] py-2 text-[11px]`}>
+    <div className="print-exact w-full min-w-[330px] max-w-[460px] flex-1 overflow-hidden rounded-md text-white">
+      <div className={`${GRID} bg-gradient-to-r from-[#785808] to-[#503400] py-2 text-[11px]`}>
         <span className="col-span-2 px-3 text-xs font-bold uppercase tracking-wide">
           {stepLabel(stage)}
           {ids.length < 2 && !started && <span className="ml-2 rounded bg-orange-500 px-1.5 py-0.5 text-[10px]">1 membre : incomplet</span>}
@@ -25,9 +25,9 @@ function PoolTable({ data, stage, ids }: { data: CompetitionData; stage: string;
       </div>
       {rows.map((r, i) => {
         const participant = data.participants.find((p) => p.id === r.participantId)
-        const badge = !started ? 'bg-slate-500 text-white' : i === 0 ? 'bg-cyan-400 text-[#0b2a86]' : 'bg-orange-500 text-white'
+        const badge = !started ? 'bg-slate-500/30 text-white' : i === 0 ? 'bg-cyan-400/20 text-white' : 'bg-orange-500/40 text-white'
         return (
-          <div key={r.participantId} className={`${GRID} border-t border-white/10 bg-[#0b2a86] text-sm`}>
+          <div key={r.participantId} className={`${GRID} border-t border-white/10 bg-[#845407] text-sm`}>
             <span className={`grid place-items-center py-2.5 text-xs font-bold ${badge}`}>{i + 1}</span>
             <span className="min-w-0 px-3 py-2.5 font-semibold">
               <span className="uppercase">{participantFullName(data, r.participantId)}</span>

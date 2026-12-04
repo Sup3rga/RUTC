@@ -24,6 +24,8 @@ pub struct Competition {
   pub pool_size: i32,
   #[serde(default = "default_pool_mode")]
   pub pool_mode: String,
+  #[serde(default)]
+  pub min_rest_days: i32,
   pub inactive_periods: Value,
   pub sections: Value,
   pub categories: Value,
@@ -223,6 +225,12 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
       .execute("ALTER TABLE competitions ADD COLUMN pool_mode TEXT NOT NULL DEFAULT 'strict'", [])
       .map_err(|e| e.to_string())?;
   }
+  // Migration : jours de repos minimum entre deux matchs d'un participant
+  if !has_column(conn, "competitions", "min_rest_days")? {
+    conn
+      .execute("ALTER TABLE competitions ADD COLUMN min_rest_days INTEGER NOT NULL DEFAULT 0", [])
+      .map_err(|e| e.to_string())?;
+  }
   Ok(())
 }
 
@@ -256,7 +264,7 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
 
   let mut stmt = conn
     .prepare(
-      "SELECT id, name, start_date, end_date, mode, pool_size, inactive_periods, sections, categories, labels, plan_display, bonus_points, state, pool_mode
+      "SELECT id, name, start_date, end_date, mode, pool_size, inactive_periods, sections, categories, labels, plan_display, bonus_points, state, pool_mode, min_rest_days
        FROM competitions ORDER BY rowid",
     )
     .map_err(e)?;
@@ -271,6 +279,7 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
         mode: row.get(4)?,
         pool_size: row.get(5)?,
         pool_mode: row.get(13)?,
+        min_rest_days: row.get(14)?,
         inactive_periods: parse_json(&row.get::<_, String>(6)?, arr()),
         sections: parse_json(&row.get::<_, String>(7)?, arr()),
         categories: parse_json(&row.get::<_, String>(8)?, arr()),
@@ -379,20 +388,20 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
   // UPSERT (et non INSERT OR REPLACE : REPLACE supprime la ligne et, avec les clés étrangères, ses enfants).
   tx.execute(
     r#"INSERT INTO competitions
-      (id, name, start_date, end_date, mode, pool_size, inactive_periods, sections, categories, labels, plan_display, bonus_points, state, pool_mode)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+      (id, name, start_date, end_date, mode, pool_size, inactive_periods, sections, categories, labels, plan_display, bonus_points, state, pool_mode, min_rest_days)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name, start_date = excluded.start_date, end_date = excluded.end_date,
         mode = excluded.mode, pool_size = excluded.pool_size,
         inactive_periods = excluded.inactive_periods, sections = excluded.sections,
         categories = excluded.categories, labels = excluded.labels,
         plan_display = excluded.plan_display, bonus_points = excluded.bonus_points,
-        state = excluded.state, pool_mode = excluded.pool_mode"#,
+        state = excluded.state, pool_mode = excluded.pool_mode, min_rest_days = excluded.min_rest_days"#,
     params![
       c.id, c.name, c.start_date, c.end_date, c.mode, c.pool_size,
       to_json(&c.inactive_periods), to_json(&c.sections), to_json(&c.categories),
       to_json(&c.labels), to_json(&c.plan_display), to_json(&c.bonus_points),
-      to_json(&state), c.pool_mode,
+      to_json(&state), c.pool_mode, c.min_rest_days,
     ],
   )
   .map_err(e)?;

@@ -8,7 +8,7 @@ export default function ParticipantsPage({ competitionData, query }: { competiti
   return (
     <>
       <PageTitle>Participants ({competitionData.participants.length})</PageTitle>
-      <div key={competitionData.competition.id}>
+      <div key={competitionData.competition.id} className={competitionData.isStarted ? "hidden" : "block"}>
         <ParticipantForm competitionData={competitionData} />
         <ImportExcel competitionData={competitionData} />
       </div>

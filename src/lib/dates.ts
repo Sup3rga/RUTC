@@ -14,6 +14,13 @@ export const formatDate = (iso?: string) =>
 export const formatMonth = (yearMonth: string) =>
   new Date(yearMonth + '-01T00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
 
+/** Ajoute `n` jours calendaires à une date AAAA-MM-JJ. */
+export function addDays(iso: string, n: number): string {
+  const d = new Date(iso + 'T00:00')
+  d.setDate(d.getDate() + n)
+  return toIsoDate(d)
+}
+
 /** Le jour tombe-t-il dans une période d'inactivité ? */
 export const isInactiveDay = (competition: Competition, iso: string) =>
   competition.inactivePeriods.some((period) => period.startDate && period.endDate && iso >= period.startDate && iso <= period.endDate)

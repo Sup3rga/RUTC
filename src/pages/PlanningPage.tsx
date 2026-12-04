@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { CompetitionData } from '@/types'
 import { currentDate } from '@/lib/dates'
 import { participantMatches } from '@/lib/search'
+import { setPerDay, usePerDay } from '@/lib/planner'
 import { nextPaint } from '@/components/common/Snackbar'
 import PageTitle from '@/components/common/PageTitle'
 import PlanningToolbar from '@/components/planning/PlanningToolbar'
@@ -10,7 +11,9 @@ import PlanningFilters, { type FilterMode } from '@/components/planning/Planning
 import PlanningTable from '@/components/planning/PlanningTable'
 
 export default function PlanningPage({ competitionData, query }: { competitionData: CompetitionData; query: string }) {
-  const [maxMatchesPerDay, setMaxMatchesPerDay] = useState(2)
+  const competitionId = competitionData.competition.id
+  const maxMatchesPerDay = usePerDay(competitionId)
+  const setMaxMatchesPerDay = (n: number) => setPerDay(competitionId, n)
   const [filterMode, setFilterMode] = useState<FilterMode>('all')
   const [selectedDay, setSelectedDay] = useState(currentDate())
   const [selectedMonth, setSelectedMonth] = useState(currentDate().slice(0, 7))
