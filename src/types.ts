@@ -103,6 +103,9 @@ export interface Match {
   isDone: boolean
   scheduledDay?: string // jour planifié AAAA-MM-JJ
   validatedAt?: string // jour de validation
+  /** Bonus attribués à chaque participant lors de la validation du match. */
+  bonusPointsA?: number
+  bonusPointsB?: number
 }
 
 export interface CompetitionData {
