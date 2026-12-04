@@ -23,7 +23,7 @@ interface Props {
 
 export default function Sidebar({ tab, onTab, mini, onToggle, todo, onPassword, onLogout }: Props) {
   const item = (active: boolean) =>
-    `justify-start gap-3 text-slate-300 data-[hover=true]:bg-white/10 data-[hover=true]:text-white ${active ? 'bg-white/15 text-white shadow-[inset_3px_0_0_#c8981a]' : ''} ${mini ? 'min-w-0 justify-center px-0' : ''}`
+    `justify-start gap-3 text-slate-300 data-[hover=true]:bg-white/10 data-[hover=true]:text-white ${active ? 'bg-[#c8981a] text-navy data-[hover=true]:bg-[#c8981a] data-[hover=true]:text-navy font-bold' : ''} ${mini ? 'min-w-0 justify-center px-0' : ''}`
 
   return (
     <nav className={`no-print sticky top-0 flex h-screen flex-col gap-1 bg-navy p-3 text-white ${mini ? 'w-[76px]' : 'w-[260px]'}`}>
