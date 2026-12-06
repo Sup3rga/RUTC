@@ -34,6 +34,13 @@ export interface OffPeriod {
   endDate: string
 }
 
+/** Plafond de matchs sur un intervalle de dates : au plus `maxMatches` matchs entre `startDate` et `endDate` (inclus). */
+export interface MatchLimit {
+  startDate: string // AAAA-MM-JJ
+  endDate: string
+  maxMatches: number
+}
+
 /** Informations supplémentaires affichées dans le planning (le nom du participant est toujours affiché). */
 export interface PlanDisplay {
   showLabel: boolean
@@ -119,6 +126,10 @@ export interface CompetitionData {
   /** étapes déjà générées */
   completedStages: Record<string, number>
   isStarted: boolean
+  /** Image PNG (data URL) du trophée, affichée dans le roadmap des pools. */
+  trophyImage?: string
+  /** Plafonds de matchs par intervalle de dates (planning). */
+  matchLimits?: MatchLimit[]
 }
 
 export interface AppState {

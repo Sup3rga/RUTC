@@ -1,0 +1,69 @@
+# ROADMAP.md — carte du projet (à lire AVANT toute modification)
+
+But : comprendre le projet sans relire tout le code. Mettre ce fichier à jour à chaque évolution.
+
+## 1. Stack
+Tauri v2 (Rust + SQLite) · React 18 · HeroUI v2 · Tailwind v4 · TypeScript (`strict: false`) · alias `@` = `src/`.
+Vérifier : `npm install && npx tsc --noEmit` (le build Rust n'est pas testable sans cargo).
+Connexion : admin / admin. Interface en français. Commentaires de code en français.
+
+## 2. Modèle de données (`src/types.ts`)
+- `CompetitionData` = `competition` (réglages) + `participants` + `matches` + `pools` + `winners` + `completedStages` + `isStarted` + `trophyImage` + `matchLimits`.
+- Groupe = `section|catégorie|label` (clé), membres triés par level décroissant (`buildGroups`).
+- Clés d'étapes (`match.stage`, `data.winners[étape]`) :
+  - montée : `sec|cat|label|m` ; qualifié du label : `sec|cat|label|L`
+  - tournoi : `sec|cat|label|pN` (pool N, N=0 → lettre Z, 1 → Y…), `sec|cat|label|w` (pool des gagnants)
+  - finale de section : `sec|cat|f` ; ultime finale (entre sections) : `cat|u`
+- Finale / ultime finale : toujours générées par `advance.ts` (un seul participant = gagnant d'office).
+
+## 3. Persistance (IMPORTANT)
+- SQLite géré par Rust : `src-tauri/src/database.rs` (structs typées, **un champ inconnu du struct est perdu à l'enregistrement**).
+- Tables `competitions`, `participants`, `matches`. Les données d'état sans colonne dédiée vont dans le JSON de la colonne `competitions.state` : `pools`, `winners`, `completedStages`, `isStarted`, `trophyImage`, `matchLimits`.
+- **Ajouter un champ au niveau `CompetitionData`** : (1) `types.ts`, (2) `factory.newCompetition`, (3) struct `CompetitionData` Rust avec `#[serde(default)]`, (4) lecture `load_all_inner` (`state.get(..)`), (5) écriture `save_inner` (`json!{..}`). Aucune migration SQL nécessaire.
+- **Ajouter un champ dans `Competition`** : colonne dédiée → struct + `init_schema` (migration `ALTER TABLE`) + SELECT + INSERT/UPDATE (4 endroits).
+- Front : `lib/store.ts` (cache + `updateActiveCompetition(mutate)` qui enregistre et synchronise les 2 fenêtres). Hors base (localStorage `rutc2.*`) : minuteurs, images de fond/entête, matchs par jour (`lib/planner.ts`).
+
+## 4. Moteur (`src/lib/engine/`)
+| Fichier | Rôle |
+|---|---|
+| `groups.ts` | catégorie d'un participant, `buildGroups` (ordre moteur), `sortedGroups` (ordre d'affichage : section > catégorie > label) |
+| `pools.ts` | découpe en pools (strict / permissif), déplacements |
+| `advance.ts` | `progressCompetition` : génère les matchs de chaque étape quand la précédente est finie |
+| `standings.ts` | classement J V N D PTS d'une étape |
+| `schedule.ts` | `Scheduler` (matchs/jour, repos, **plafonds par intervalle `matchLimits`**) + `planMatches` |
+| `simulate.ts` | simulation au lancement (utilise aussi `Scheduler` + `matchLimits`) |
+| `labels.ts` | libellés des étapes (`stepLabel`, `stageDescription`) |
+| `scoring.ts`, `forfeit.ts` | scores, forfaits |
+
+## 5. Roadmap des pools (visualisation)
+- `lib/roadmap/tree.ts` : `buildRoadmaps(data)` → arbre par catégorie (pools → pool des gagnants → finale de section → ultime finale). Étapes futures = *placeholders* (« 1er du Pool Z », « Qualifié · Label A », « Vainqueur · Section »), remplacés par les noms dès que `data.winners` / les matchs existent. Pools non générés → aperçu via `computePools`.
+- `lib/roadmap/draw.ts` : disposition + dessin canvas (étape finale au centre, sous-arbres alternés gauche/droite, pools à l'extérieur, trophée au-dessus de la racine). Constantes de taille en haut du fichier.
+- `components/pools/RoadmapCanvas.tsx` (canvas, export PNG), `PoolsVisualization.tsx` (impression paysage, 1 catégorie / page).
+- Trophée : `components/competitions/TrophyImage.tsx` (PNG réduit à 600 px, data URL dans `data.trophyImage`).
+
+## 6. Pages et composants
+- `App.tsx` : navigation par onglets (`Accueil, Compétitions, Participants, Pools, Planning, Matchs, Rapports`) ; `PresentationPage` = 2ᵉ fenêtre (`#/present`).
+- **Pools** : `PoolsPage` (onglets Organisation / Visualisation) → `PoolsOrganization` (sections > catégories > labels, `GroupCard`, `PoolActions`, `SwapPlayers`, `MovePlayers`, `FinalsSummary`).
+- **Compétitions** : `CompetitionsPage` (réglages, trophée, périodes d'inactivité **avec import/export**, sections, catégories, **bonus (seul endroit)**, sons, images).
+- **Planning** : `PlanningPage` → `PlanningToolbar`, `MatchLimits` (plafonds de matchs **avec import/export**), `DisplayOptions`, `PlanningFilters`, `PlanningTable`.
+- **Rapports** : `ReportsTable` seulement (la config des bonus est dans Compétitions).
+
+## 7. Import / export Excel
+- `lib/tabular.ts` : lecture (`readRows`, `parseDateCell` accepte AAAA-MM-JJ, JJ/MM/AAAA, dates Excel), écriture `.xlsx` via dialogue Tauri + `writeFileBytes`.
+- `lib/periods.ts` : périodes d'inactivité (`debut`, `fin`) et plafonds de matchs (`debut`, `fin`, `qte_match`).
+- Boutons réutilisables : `components/common/ImportExportButtons.tsx`.
+- Participants : `lib/excel.ts` (`code, nom, prenom, section, classe, label, level`).
+
+## 8. Conventions
+- Un composant = un fichier ; une page = un fichier. Dates en `AAAA-MM-JJ` en interne, `formatDate` pour l'affichage.
+- Éléments à masquer à l'impression : classe `no-print`. Couleurs de fond imprimées : `print-exact`.
+- Modifier une compétition : toujours via `updateActiveCompetition((data) => { ... })`.
+- Les dates saisies à la main dans le planning ne sont pas bloquées par les plafonds (seule la planification automatique les respecte).
+
+## 9. Historique
+- v1 : montée / tournoi, pools, planning, matchs, rapports, présentation.
+- Évolution 2 : onglets Pools (Organisation / Visualisation), ordre section > catégorie > label, roadmap canvas imprimable + trophée, plafonds de matchs par intervalle (import/export), import/export des périodes d'inactivité, suppression du doublon « Configuration des bonus » dans Rapports, ce fichier.
+
+## 10. Idées / limites connues
+- Un roadmap très large (2 sections, 3 niveaux) est réduit à l'impression : choisir une grande feuille (A3) ou exporter en PNG.
+- Le code Rust modifié (champs `trophy_image`, `match_limits`) n'a pas pu être compilé dans l'environnement de rédaction : lancer `npm run tauri dev` pour vérifier.

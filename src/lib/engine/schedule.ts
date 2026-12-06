@@ -1,5 +1,5 @@
 // Planification automatique des matchs sur les jours disponibles.
-import type { CompetitionData } from '@/types'
+import type { CompetitionData, MatchLimit } from '@/types'
 import { addDays, availableDays, currentDate } from '../dates'
 import { buildGroups, findParticipantCategory } from './groups'
 import type { Participant } from '@/types'
@@ -13,7 +13,8 @@ export function playableDaysOf(data: CompetitionData): string[] {
 /**
  * Règles de placement : max `perDay` matchs par jour ; un participant ne joue qu'un match par
  * jour ; un match qui suit un autre (montée, finale, retour…) a lieu un autre jour, plus tard ;
- * `rest` = jours de repos minimum : avec 1, un participant a au moins un jour sans match avant le suivant.
+ * `rest` = jours de repos minimum : avec 1, un participant a au moins un jour sans match avant le suivant ;
+ * `limits` = plafonds de matchs par intervalle de dates (le total d'un intervalle ne dépasse jamais `maxMatches`).
  */
 export class Scheduler {
   private days: string[]
@@ -22,15 +23,27 @@ export class Scheduler {
   private count: Record<string, number> = {}
   private busy: Record<string, Set<string>> = {}
   private last: Record<string, string> = {} // dernier jour joué par participant
+  private limits: MatchLimit[]
+  private limitCount: number[] // matchs déjà placés dans chaque intervalle plafonné
 
-  constructor(days: string[], perDay: number, rest = 0) {
+  constructor(days: string[], perDay: number, rest = 0, limits: MatchLimit[] = []) {
     this.days = days
     this.perDay = perDay
     this.rest = Math.max(0, Math.round(rest) || 0)
+    this.limits = limits.filter((l) => l.startDate && l.endDate)
+    this.limitCount = this.limits.map(() => 0)
+  }
+
+  private inLimit = (l: MatchLimit, day: string) => day >= l.startDate && day <= l.endDate
+
+  /** Un plafond d'intervalle est-il déjà atteint pour ce jour ? */
+  private limitReached(day: string) {
+    return this.limits.some((l, i) => this.inLimit(l, day) && this.limitCount[i] >= l.maxMatches)
   }
 
   private mark(day: string, a: string, b: string) {
     this.count[day] = (this.count[day] || 0) + 1
+    this.limits.forEach((l, i) => { if (this.inLimit(l, day)) this.limitCount[i]++ })
     ;(this.busy[day] ||= new Set()).add(a).add(b)
     for (const id of [a, b]) if (!this.last[id] || day > this.last[id]) this.last[id] = day
   }
@@ -45,7 +58,7 @@ export class Scheduler {
   place(a: string, b: string): string | null {
     const previous = [this.last[a], this.last[b]].filter(Boolean).sort().pop() || ''
     const earliest = previous ? addDays(previous, this.rest + 1) : '' // + jours de repos
-    const day = this.days.find((x) => x >= earliest && (this.count[x] || 0) < this.perDay && !this.busy[x]?.has(a) && !this.busy[x]?.has(b))
+    const day = this.days.find((x) => x >= earliest && (this.count[x] || 0) < this.perDay && !this.limitReached(x) && !this.busy[x]?.has(a) && !this.busy[x]?.has(b))
     if (!day) return null
     this.mark(day, a, b)
     return day
@@ -54,7 +67,7 @@ export class Scheduler {
 
 /** Calcule (sans rien modifier) le jour de chaque match non terminé et non planifié. */
 function planAssignments(data: CompetitionData, perDay: number) {
-  const scheduler = new Scheduler(playableDaysOf(data), perDay, data.competition.minRestDays)
+  const scheduler = new Scheduler(playableDaysOf(data), perDay, data.competition.minRestDays, data.matchLimits || [])
   data.matches.filter((m) => m.scheduledDay).forEach((m) => scheduler.seed(m.scheduledDay!, m.participantAId, m.participantBId))
 
   const assignments: [string, string][] = []
@@ -122,7 +135,7 @@ export function planFirstPoolMatches(data: CompetitionData) {
   }
 
   // Planifier le premier match de chaque pool
-  const scheduler = new Scheduler(playableDaysOf(data), (data.competition.maxMatchesPerDay ?? 4), data.competition.minRestDays)
+  const scheduler = new Scheduler(playableDaysOf(data), (data.competition.maxMatchesPerDay ?? 4), data.competition.minRestDays, data.matchLimits || [])
 
   // D'abord enregistrer les matches déjà planifiés
   data.matches.filter((m) => m.scheduledDay).forEach((m) => scheduler.seed(m.scheduledDay!, m.participantAId, m.participantBId))

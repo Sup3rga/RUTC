@@ -45,6 +45,8 @@ export function newCompetition(f: NewCompetitionForm): CompetitionData {
     winners: {},
     completedStages: {},
     isStarted: false,
+    trophyImage: '',
+    matchLimits: [],
   }
 }
 

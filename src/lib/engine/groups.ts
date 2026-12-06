@@ -33,3 +33,29 @@ export function buildGroups(data: CompetitionData) {
   groups.forEach((list) => list.sort((a, b) => b.level - a.level))
   return groups
 }
+
+export interface SortedGroup {
+  key: string
+  sectionId: string
+  categoryId: string
+  label: string
+  members: Participant[]
+}
+
+/**
+ * Groupes triés pour l'affichage : section par section (ordre de la configuration), dans une section
+ * catégorie par catégorie, et dans une catégorie label par label. Ne modifie pas l'ordre du moteur.
+ */
+export function sortedGroups(data: CompetitionData): SortedGroup[] {
+  const position = (list: string[], value: string) => { const i = list.indexOf(value); return i < 0 ? list.length : i }
+  const sectionIds = data.competition.sections.map((s) => s.id)
+  const categoryIds = data.competition.categories.map((c) => c.id)
+  const labels = data.competition.labels
+  return [...buildGroups(data)]
+    .map(([key, members]) => { const [sectionId, categoryId, ...rest] = key.split('|'); return { key, sectionId, categoryId, label: rest.join('|'), members } })
+    .sort((a, b) =>
+      position(sectionIds, a.sectionId) - position(sectionIds, b.sectionId)
+      || position(categoryIds, a.categoryId) - position(categoryIds, b.categoryId)
+      || position(labels, a.label) - position(labels, b.label)
+      || a.label.localeCompare(b.label))
+}

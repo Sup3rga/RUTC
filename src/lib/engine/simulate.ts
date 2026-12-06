@@ -65,7 +65,7 @@ function poolAverageLevel(pool: string[], participants: CompetitionData['partici
 }
 
 function run(data: CompetitionData, pools: Record<string, string[][]>, days: string[], perDay: number) {
-  const scheduler = new Scheduler(days, perDay, data.competition.minRestDays)
+  const scheduler = new Scheduler(days, perDay, data.competition.minRestDays, data.matchLimits || [])
   const used = new Set<string>()
   let total = 0
   let unplaced = 0

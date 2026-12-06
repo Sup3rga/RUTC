@@ -5,6 +5,7 @@ import { participantMatches } from '@/lib/search'
 import { setPerDay, usePerDay } from '@/lib/planner'
 import { nextPaint } from '@/components/common/Snackbar'
 import PageTitle from '@/components/common/PageTitle'
+import MatchLimits from '@/components/planning/MatchLimits'
 import PlanningToolbar from '@/components/planning/PlanningToolbar'
 import DisplayOptions from '@/components/planning/DisplayOptions'
 import PlanningFilters, { type FilterMode } from '@/components/planning/PlanningFilters'
@@ -38,6 +39,7 @@ export default function PlanningPage({ competitionData, query }: { competitionDa
     <>
       <PageTitle>Planning des matchs</PageTitle>
       <PlanningToolbar competitionData={competitionData} maxMatchesPerDay={maxMatchesPerDay} onMaxMatchesPerDay={setMaxMatchesPerDay} onPrint={() => setPrinting(true)} />
+      <MatchLimits competitionData={competitionData} />
       <DisplayOptions competitionData={competitionData} />
       <PlanningFilters mode={filterMode} onMode={setFilterMode} day={selectedDay} onDay={setSelectedDay} month={selectedMonth} onMonth={setSelectedMonth} months={months} />
       <PlanningTable competitionData={competitionData} rows={rows} resetKey={`${filterMode}|${selectedDay}|${selectedMonth}|${query}`} printMode={printing} />

@@ -7,6 +7,7 @@ import OffPeriods from '@/components/competitions/OffPeriods'
 import SectionsEditor from '@/components/competitions/SectionsEditor'
 import CategoriesEditor from '@/components/competitions/CategoriesEditor'
 import BonusConfig from '@/components/competitions/BonusConfig'
+import TrophyImage from '@/components/competitions/TrophyImage'
 import DatabaseTransfer from '@/components/competitions/DatabaseTransfer'
 import SoundConfig from '@/components/competitions/SoundConfig'
 import BackgroundImage from '@/components/competitions/BackgroundImage'
@@ -21,6 +22,7 @@ export default function CompetitionsPage({ activeData }: { activeData?: Competit
       {activeData && (
         <div key={activeData.competition.id}>
           <CompetitionSettings competitionData={activeData} />
+          <TrophyImage competitionData={activeData} />
           <OffPeriods competitionData={activeData} />
           <SectionsEditor competitionData={activeData} />
           <CategoriesEditor competitionData={activeData} />

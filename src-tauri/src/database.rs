@@ -113,6 +113,12 @@ pub struct CompetitionData {
   pub completed_stages: Value,
   #[serde(default)]
   pub is_started: bool,
+  /// Image du trophée (data URL PNG), conservée dans la colonne `state`.
+  #[serde(default)]
+  pub trophy_image: String,
+  /// Plafonds de matchs par intervalle de dates, conservés dans la colonne `state`.
+  #[serde(default)]
+  pub match_limits: Value,
 }
 
 /// Connexion unique partagée (une seule écriture à la fois, pas de « database is locked »).
@@ -332,6 +338,8 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
         winners: state.get("winners").cloned().unwrap_or_else(obj),
         completed_stages: state.get("completedStages").cloned().unwrap_or_else(obj),
         is_started: state.get("isStarted").and_then(|v| v.as_bool()).unwrap_or(false),
+        trophy_image: state.get("trophyImage").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        match_limits: state.get("matchLimits").cloned().unwrap_or_else(arr),
       })
     })
     .map_err(e)?;
@@ -420,6 +428,8 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
     "winners": data.winners,
     "completedStages": data.completed_stages,
     "isStarted": data.is_started,
+    "trophyImage": data.trophy_image,
+    "matchLimits": data.match_limits,
   });
 
   let tx = conn.transaction().map_err(e)?;

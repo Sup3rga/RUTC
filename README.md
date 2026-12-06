@@ -1,4 +1,7 @@
-# RUTC Manager — Tauri v2 + React 18 + HeroUI v2 + Tailwind CSS v4
+# RUTC Manager
+
+> Carte détaillée du projet pour les futures modifications : voir `ROADMAP.md`.
+ — Tauri v2 + React 18 + HeroUI v2 + Tailwind CSS v4
 
 ## Lancer
 ```
