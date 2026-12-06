@@ -1,5 +1,6 @@
 import type { CompetitionData } from '@/types'
 import { sortedGroups } from '@/lib/engine/groups'
+import PrintHeader from '@/components/common/PrintHeader'
 import PoolActions from '@/components/pools/PoolActions'
 import MovePlayers from '@/components/pools/MovePlayers'
 import SwapPlayers from '@/components/pools/SwapPlayers'
@@ -14,6 +15,13 @@ export default function PoolsOrganization({ competitionData }: { competitionData
   const groups = sortedGroups(competitionData)
   const isTournament = competitionData.competition.mode === 'tournoi'
   const { sections, categories } = competitionData.competition
+  const pages = [...new Set(groups.map((g) => `${g.sectionId}|${g.categoryId}`))].map((key) => {
+    const inPage = groups.filter((g) => `${g.sectionId}|${g.categoryId}` === key)
+    const labels = [...new Set(inPage.map((g) => g.label))].map((label) => ({ label, groups: inPage.filter((g) => g.label === label) }))
+    const sectionName = sections.find((s) => s.id === inPage[0].sectionId)?.name || ''
+    const categoryName = categories.find((c) => c.id === inPage[0].categoryId)?.name || ''
+    return { key, labels, title: sections.length > 1 ? `${categoryName} · ${sectionName}` : categoryName }
+  })
   const sectionIds = [...new Set(groups.map((g) => g.sectionId))]
 
   return (
@@ -26,6 +34,29 @@ export default function PoolsOrganization({ competitionData }: { competitionData
         </>
       )}
       {groups.length === 0 && <p className="text-default-500">Aucun groupe : ajoutez des participants admis, définissez les catégories et renseignez le label de chaque participant.</p>}
+      {/* Impression : une page par catégorie (et par section), les labels côte à côte dans l'ordre (A à gauche, B à droite) */}
+      <div className="hidden print:block">
+        <style>{'@media print { @page { margin: 0.4in } }'}</style>
+        {pages.map((page, i) => (
+          <section key={page.key} className={i < pages.length - 1 ? 'break-after-page' : ''}>
+            <PrintHeader />
+            <div className="mb-4 grid items-center border-b-2 border-gold pb-2 text-xl font-bold" style={{ gridTemplateColumns: `repeat(${page.labels.length === 2 ? 3 : 1}, 1fr)` }}>
+              {page.labels.length === 2
+                ? (<><span className="text-left">{page.labels[0].label}</span><span className="text-center">{page.title}</span><span className="text-right">{page.labels[1].label}</span></>)
+                : (<span className="text-center">{page.title}</span>)}
+            </div>
+            <div className="grid items-start gap-4" style={{ gridTemplateColumns: `repeat(${page.labels.length}, minmax(0, 1fr))` }}>
+              {page.labels.map(({ label, groups: list }) => (
+                <div key={label}>
+                  {page.labels.length !== 2 && <h3 className="mb-2 font-semibold">Label {label}</h3>}
+                  {list.map((g) => <GroupCard key={g.key} competitionData={competitionData} groupKey={g.key} members={g.members} />)}
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      <div className="print:hidden">
       {sectionIds.map((sectionId) => {
         const inSection = groups.filter((g) => g.sectionId === sectionId)
         const categoryIds = [...new Set(inSection.map((g) => g.categoryId))]
@@ -43,7 +74,8 @@ export default function PoolsOrganization({ competitionData }: { competitionData
           </div>
         )
       })}
-      <FinalsSummary competitionData={competitionData} />
+      </div>
+      <div className="print:hidden"><FinalsSummary competitionData={competitionData} /></div>
     </>
   )
 }

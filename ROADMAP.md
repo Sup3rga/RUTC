@@ -44,9 +44,14 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 ## 6. Pages et composants
 - `App.tsx` : navigation par onglets (`Accueil, Compétitions, Participants, Pools, Planning, Matchs, Rapports`) ; `PresentationPage` = 2ᵉ fenêtre (`#/present`).
 - **Pools** : `PoolsPage` (onglets Organisation / Visualisation) → `PoolsOrganization` (sections > catégories > labels, `GroupCard`, `PoolActions`, `SwapPlayers`, `MovePlayers`, `FinalsSummary`).
-- **Compétitions** : `CompetitionsPage` (réglages, trophée, périodes d'inactivité **avec import/export**, sections, catégories, **bonus (seul endroit)**, sons, images).
+- **Compétitions** : `CompetitionsPage` (réglages, trophée, périodes d'inactivité **avec import/export**, sections, catégories, sons, images).
 - **Planning** : `PlanningPage` → `PlanningToolbar`, `MatchLimits` (plafonds de matchs **avec import/export**), `DisplayOptions`, `PlanningFilters`, `PlanningTable`.
-- **Rapports** : `ReportsTable` seulement (la config des bonus est dans Compétitions).
+- **Rapports** : `BonusConfig` (seul endroit) + `ReportsTable`.
+
+## 6b. Impression, zoom, menu contextuel
+- Pools / Organisation : bloc `print:block` = une page par section+catégorie (`PrintHeader`, ligne « Label A | catégorie | Label B », labels en colonnes). L'écran reste inchangé.
+- Roadmap : 2 canvas par catégorie (`RoadmapCanvas`) : écran (spacieux, zoom boutons / Ctrl+molette, `data-zoomable`) et impression (`mode: 'print'`, compact, disposition **verticale**, paysage Letter 8,5×11 ou Legal 8,5×14 via `@page` choisi dans `PoolsVisualization`). Le trophée peut aussi s'ajouter dans l'onglet Visualisation.
+- `main.tsx` : zoom de l'interface bloqué (sauf `[data-zoomable]`) ; menu contextuel bloqué en production (sauf `[data-allow-contextmenu]`).
 
 ## 7. Import / export Excel
 - `lib/tabular.ts` : lecture (`readRows`, `parseDateCell` accepte AAAA-MM-JJ, JJ/MM/AAAA, dates Excel), écriture `.xlsx` via dialogue Tauri + `writeFileBytes`.
