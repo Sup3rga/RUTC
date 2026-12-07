@@ -30,6 +30,7 @@ export function createMatch(data: CompetitionData, stage: string, participantAId
     finalScoreA: 0,
     finalScoreB: 0,
     isDone: false,
+    scheduledTime: '11:40',
   }
   calculateMatchScores(match)
   return match

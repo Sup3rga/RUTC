@@ -95,6 +95,8 @@ pub struct Match {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub scheduled_day: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub scheduled_time: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
   pub validated_at: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub bonus_points_a: Option<i32>,
@@ -232,6 +234,7 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
       final_score_b REAL NOT NULL DEFAULT 0,
       is_done INTEGER NOT NULL DEFAULT 0,
       scheduled_day TEXT,
+      scheduled_time TEXT,
       validated_at TEXT,
       bonus_points_a INTEGER,
       bonus_points_b INTEGER,
@@ -270,6 +273,10 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
   }
   if !has_column(conn, "competitions", "max_matches_per_day")? {
     conn.execute("ALTER TABLE competitions ADD COLUMN max_matches_per_day INTEGER NOT NULL DEFAULT 4", []).map_err(|e| e.to_string())?;
+  }
+  // Migration : heure planifiée du match (11:40 par défaut côté interface).
+  if !has_column(conn, "matches", "scheduled_time")? {
+    conn.execute("ALTER TABLE matches ADD COLUMN scheduled_time TEXT", []).map_err(|e| e.to_string())?;
   }
   // Migration : jours de repos minimum entre deux matchs d'un participant
   if !has_column(conn, "competitions", "min_rest_days")? {
@@ -366,7 +373,7 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
   let mut mstmt = conn
     .prepare(
       "SELECT id, stage, participant_a_id, participant_b_id, scores_part1_a, scores_part1_b, score_part2_a, score_part2_b,
-              factor_a, factor_b, forfeit_a, forfeit_b, final_score_a, final_score_b, is_done, scheduled_day, validated_at, bonus_points_a, bonus_points_b
+              factor_a, factor_b, forfeit_a, forfeit_b, final_score_a, final_score_b, is_done, scheduled_day, scheduled_time, validated_at, bonus_points_a, bonus_points_b
        FROM matches WHERE competition_id = ?1 ORDER BY rowid",
     )
     .map_err(e)?;
@@ -412,9 +419,10 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
           final_score_b: row.get(13)?,
           is_done: row.get::<_, i32>(14)? != 0,
           scheduled_day: row.get(15)?,
-          validated_at: row.get(16)?,
-          bonus_points_a: row.get(17)?,
-          bonus_points_b: row.get(18)?,
+          scheduled_time: row.get(16)?,
+          validated_at: row.get(17)?,
+          bonus_points_a: row.get(18)?,
+          bonus_points_b: row.get(19)?,
         })
       })
       .map_err(e)?;
@@ -494,8 +502,8 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
     let mut mins = tx
       .prepare(
         "INSERT INTO matches (id, competition_id, stage, participant_a_id, participant_b_id, scores_part1_a, scores_part1_b,
-           score_part2_a, score_part2_b, factor_a, factor_b, forfeit_a, forfeit_b, final_score_a, final_score_b, is_done, scheduled_day, validated_at, bonus_points_a, bonus_points_b)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+           score_part2_a, score_part2_b, factor_a, factor_b, forfeit_a, forfeit_b, final_score_a, final_score_b, is_done, scheduled_day, scheduled_time, validated_at, bonus_points_a, bonus_points_b)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
       )
       .map_err(e)?;
     for m in &data.matches {
@@ -505,7 +513,7 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
           to_json(&m.scores_part1_a), to_json(&m.scores_part1_b),
           m.score_part2_a, m.score_part2_b, m.factor_a, m.factor_b,
           m.forfeit_a as i32, m.forfeit_b as i32, m.final_score_a, m.final_score_b,
-          m.is_done as i32, m.scheduled_day, m.validated_at, m.bonus_points_a, m.bonus_points_b,
+          m.is_done as i32, m.scheduled_day, m.scheduled_time, m.validated_at, m.bonus_points_a, m.bonus_points_b,
         ])
         .map_err(e)?;
     }

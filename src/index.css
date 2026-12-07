@@ -50,9 +50,14 @@ html { touch-action: pan-x pan-y; }
 /* Conserver les couleurs de fond à l'impression (classements des pools, etc.) */
 .print-exact { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-/* Résultats du jour : la feuille (dans <body>, hors de l'appli) n'existe qu'à l'impression, quand body a la classe print-day */
-#print-sheet { display: none; }
+/* Feuilles d’affiches et de résultats : impression seule, avec une page par jour. */
+.print-sheet { display: none; }
 @media print {
-  body.print-day #root { display: none !important; }
-  body.print-day #print-sheet { display: block; }
+  body.print-matches #root { display: none !important; }
+  body.print-posters #print-sheet-posters { display: block !important; }
+  body.print-results #print-sheet-results { display: block !important; }
+  body.print-matches { background: white !important; }
+  body.print-matches .print-day-group { break-after: page; page-break-after: always; }
+  body.print-matches .print-day-group:last-child { break-after: auto; page-break-after: auto; }
+  body.print-matches .print-sheet { min-height: auto !important; }
 }

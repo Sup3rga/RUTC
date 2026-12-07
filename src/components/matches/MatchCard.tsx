@@ -92,6 +92,7 @@ export default function MatchCard({ competitionData, match }: { competitionData:
             </Chip>
           )}
         </div>
+        {!match.isDone && <label className="flex items-center gap-2 text-sm text-default-600">Heure prévue <input type="time" value={match.scheduledTime || '11:40'} onChange={(e) => updateActiveCompetition((data) => { const target = data.matches.find((k) => k.id === match.id); if (target) target.scheduledTime = e.target.value || '11:40' })} className="rounded-lg border border-default-300 bg-content1 px-3 py-1.5 text-foreground" /></label>}
         <ScoreRow competitionData={competitionData} match={match} side="A" disabled={disabled} onEdit={edit} />
         <ScoreRow competitionData={competitionData} match={match} side="B" disabled={disabled} onEdit={edit} />
         <div className="flex flex-wrap items-center gap-3">

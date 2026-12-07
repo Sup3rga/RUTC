@@ -206,6 +206,12 @@ export function createSessionStore<T extends object>(key: string, init: T) {
 export const liveMatchStore = createSessionStore<{ matchTimers: Record<string, any> }>('rutc2.live', { matchTimers: {} })
 export const backgroundImageStore = createSessionStore<{ backgroundImage: string; headerImage: string }>('rutc2.bg', { backgroundImage: '', headerImage: '' })
 
+// Options communes à l'écran de présentation et aux impressions des matchs.
+export const matchDisplaySettingsStore = createSessionStore<{ showCompetitionName: boolean; showDate: boolean }>(
+  'rutc2.matchDisplaySettings',
+  { showCompetitionName: true, showDate: true },
+)
+
 // La compétition active suit aussi les changements faits dans l'autre fenêtre
 window.addEventListener('storage', (e) => {
   if (e.key === ACTIVE_KEY && e.newValue && e.newValue !== cache.currentCompetitionId && cache.competitions[e.newValue]) {

@@ -23,6 +23,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 - Les options de format des matchs (`poolHomeAndAway`, `finalsHomeAndAway`, `canonicalPoolCount`) sont conservées dans `competitions.state.competitionOptions` pour ne pas ajouter de colonnes SQL et rester compatibles avec les anciennes bases.
 - **Ajouter un champ dans `Competition`** : colonne dédiée → struct + `init_schema` (migration `ALTER TABLE`) + SELECT + INSERT/UPDATE (4 endroits).
 - Front : `lib/store.ts` (cache + `updateActiveCompetition(mutate)` qui enregistre et synchronise les 2 fenêtres). Hors base (localStorage `rutc2.*`) : minuteurs, images de fond/entête, matchs par jour (`lib/planner.ts`).
+- Heure des matchs : `Match.scheduledTime` (`HH:MM`), persistée dans la colonne SQLite `matches.scheduled_time` avec migration additive ; défaut interface/nouveaux matchs `11:40`.
 
 ## 4. Moteur (`src/lib/engine/`)
 | Fichier | Rôle |
@@ -47,6 +48,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 - **Pools** : `PoolsPage` (onglets Organisation / Visualisation) → `PoolsOrganization` (sections > catégories > labels, `GroupCard`, `PoolActions`, `SwapPlayers`, `MovePlayers`, `FinalsSummary`).
 - **Compétitions** : `CompetitionsPage` (réglages, trophée, périodes d'inactivité **avec import/export**, sections, catégories, sons, images).
 - **Planning** : `PlanningPage` → `PlanningToolbar`, `MatchLimits` (plafonds de matchs par intervalle / jour / jours choisis, avec import/export), `DisplayOptions`, `PlanningFilters`, `PlanningTable`. `PrintHeader` est placé avant le titre imprimé ; tableau avec bordures et en-tête coloré.
+- **Matchs** : `MatchesPage` (calendrier, sélection d’une plage de dates pour imprimer les affiches ou résultats) ; `MatchCard` (heure de match modifiable) ; `MatchBanner` (présentation visuelle des affiches et résultats) ; `DayResultsSheet` (impression groupée par journée) ; `PresentationPage` (diffusion avec chronomètre numérique au-dessus du VS).
 - **Rapports** : `BonusConfig` (seul endroit) + `ReportsTable`.
 
 ## 6b. Impression, zoom, menu contextuel
@@ -56,6 +58,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 - Zoom du roadmap : pourcentage saisissable, mémorisé dans localStorage `rutc2.roadmapZoom.<catégorie>`.
 - Impression Organisation : une ligne = un groupe par label (`break-inside-avoid`) pour ne jamais couper un groupe ; fond blanc, sans ombres (`index.css`, `@media print`).
 - Impression Planning : le tableau utilise `planning-print-table` ; en impression, le `thead` est forcé en `table-header-group` pour répéter les colonnes sur chaque page, les conteneurs débordants sont désactivés et les lignes restent indivisibles.
+- Impression Matchs : `DayResultsSheet` crée deux feuilles dédiées (affiches des matchs à jouer et résultats des matchs terminés) ; une plage de dates est sélectionnable et chaque journée commence sur une nouvelle page. `body.print-posters` / `body.print-results` choisit la feuille imprimée. Les options communes `matchDisplaySettingsStore` (localStorage `rutc2.matchDisplaySettings`) permettent d'afficher/masquer le nom de la compétition et la date sur l'écran de présentation et les feuilles imprimées ; valeurs par défaut : affichés.
 - `PoolActions` : « Annuler le lancement » (aucun match joué) et « Annuler la compétition » (cas extrême, mot de passe, `resetCompetition`).
 
 ## 7. Import / export Excel
@@ -72,6 +75,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 
 ## 9. Historique
 - v1 : montée / tournoi, pools, planning, matchs, rapports, présentation.
+- Évolution 4 : options communes d'affichage des matchs pour montrer/masquer le nom de la compétition et la date sur la présentation en direct, les affiches et les résultats imprimés ; réglages partagés entre les fenêtres et conservés localement, activés par défaut.
 - Évolution 2 : onglets Pools (Organisation / Visualisation), ordre section > catégorie > label, roadmap canvas imprimable + trophée, plafonds de matchs par intervalle (import/export), import/export des périodes d'inactivité, suppression du doublon « Configuration des bonus » dans Rapports.
 - Évolution 3 : plafonds de planning configurables sur tout l'intervalle, chaque jour ou certains jours de semaine ; options aller-retour pour la phase initiale et les phases finales ; contrainte canonique par catégorie `poolSize × 2ⁿ` (n ≥ 1) vérifiée avant lancement du tournoi ; en-tête et tableau améliorés à l'impression du planning. Les options de compétition sont persistées dans `state.competitionOptions` avec des valeurs par défaut pour les anciennes compétitions.
 

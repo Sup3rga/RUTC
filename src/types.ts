@@ -116,6 +116,7 @@ export interface Match {
   finalScoreB: number
   isDone: boolean
   scheduledDay?: string // jour planifié AAAA-MM-JJ
+  scheduledTime?: string // heure prévue HH:MM (11:40 par défaut)
   validatedAt?: string // jour de validation
   /** Bonus attribués à chaque participant lors de la validation du match. */
   bonusPointsA?: number
