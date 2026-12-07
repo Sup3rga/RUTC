@@ -14,8 +14,7 @@
         "label": "main",
         "title": "RUTC Manager",
         "width": 1280,
-        "height": 800,
-        "zoomHotkeysEnabled": false
+        "height": 800
       }
     ],
     "security": {

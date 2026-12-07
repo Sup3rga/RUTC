@@ -1,8 +1,9 @@
 import { Button } from '@heroui/react'
 import { askConfirm } from '@/components/common/ConfirmHost'
-import { Play, Printer, Undo2 } from 'lucide-react'
+import { Ban, Play, Printer, Undo2 } from 'lucide-react'
 import type { CompetitionData } from '@/types'
 import { updateActiveCompetition, cancelCompetitionLaunch } from '@/lib/store'
+import { resetCompetition } from '@/lib/factory'
 import { progressCompetition } from '@/lib/engine/advance'
 import { findParticipantCategory, buildGroups } from '@/lib/engine/groups'
 import { formatDate } from '@/lib/dates'
@@ -68,6 +69,16 @@ export default function PoolActions({ competitionData }: { competitionData: Comp
     }
   }
 
+  // Cas extrême : annule la compétition même si des matchs sont joués (mot de passe obligatoire)
+  const cancelCompetition = async () => {
+    const ok = await askConfirm({
+      title: 'Annuler la compétition',
+      message: 'CAS EXTRÊME. Tous les pools, matchs, scores et résultats seront supprimés, même si des matchs ont été joués. Les participants et les réglages sont conservés ; la compétition redevient « non lancée ». Cette action est irréversible. Saisissez le mot de passe du compte pour confirmer.',
+      confirmLabel: 'Annuler la compétition', danger: true, password: true, strict: true,
+    })
+    if (ok) updateActiveCompetition((data) => resetCompetition(data))
+  }
+
   return (
     <div className="no-print mb-4 flex flex-wrap gap-2">
       {isTournament && <Button variant="bordered" isDisabled={competitionData.isStarted} onPress={() => updateActiveCompetition((x) => generatePools(x))}>Générer les pools</Button>}
@@ -77,6 +88,7 @@ export default function PoolActions({ competitionData }: { competitionData: Comp
         </Button>
       )}
       <Button color="primary" startContent={<Play size={16} />} onPress={startCompetition}>{competitionData.isStarted ? 'Relancer' : 'Lancer la compétition'}</Button>
+      {competitionData.isStarted && <Button color="danger" variant="flat" startContent={<Ban size={16} />} onPress={cancelCompetition}>Annuler la compétition</Button>}
       <Button variant="bordered" startContent={<Printer size={16} />} onPress={() => window.print()}>Imprimer / PDF</Button>
     </div>
   )

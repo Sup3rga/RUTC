@@ -14,8 +14,18 @@ export default function RoadmapCanvas({ roadmap, competitionName, trophySrc, isL
   const canvas = useRef<HTMLCanvasElement>(null)
   const printCanvas = useRef<HTMLCanvasElement>(null)
   const frame = useRef<HTMLDivElement>(null)
-  const [zoom, setZoom] = useState(1)
-  const changeZoom = (delta: number) => setZoom((z) => Math.min(4, Math.max(0.5, Math.round((z + delta) * 100) / 100)))
+  // Zoom mémorisé par catégorie (reste tel quel après avoir quitté la page)
+  const zoomKey = `rutc2.roadmapZoom.${roadmap.categoryId}`
+  const clamp = (z: number) => Math.min(5, Math.max(0.25, Math.round(z * 100) / 100))
+  const [zoom, setZoom] = useState(() => { try { const v = Number(localStorage.getItem(zoomKey)); return v > 0 ? clamp(v) : 1 } catch { return 1 } })
+  const [typed, setTyped] = useState<string | null>(null) // texte en cours de saisie
+  useEffect(() => { try { localStorage.setItem(zoomKey, String(zoom)) } catch { /* stockage indisponible */ } }, [zoom, zoomKey])
+  const changeZoom = (delta: number) => setZoom((z) => clamp(z + delta))
+  const commitTyped = () => {
+    const value = parseFloat((typed ?? '').replace(',', '.'))
+    if (isFinite(value) && value > 0) setZoom(clamp(value / 100))
+    setTyped(null)
+  }
 
   // Ctrl + molette sur le roadmap = zoom (le reste de l'application ne se zoome pas)
   useEffect(() => {
@@ -66,7 +76,10 @@ export default function RoadmapCanvas({ roadmap, competitionName, trophySrc, isL
       <div className="no-print mt-2">
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" isIconOnly variant="bordered" aria-label="Dézoomer" onPress={() => changeZoom(-0.25)}><Minus size={16} /></Button>
-          <span className="w-12 text-center text-sm tabular-nums">{Math.round(zoom * 100)} %</span>
+          <input aria-label="Pourcentage de zoom" inputMode="numeric" className="h-8 w-16 rounded-lg border border-divider bg-white px-2 text-center text-sm tabular-nums"
+            value={typed ?? String(Math.round(zoom * 100))} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value.replace(/[^\d.,]/g, ''))}
+            onBlur={commitTyped} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTyped(null); e.currentTarget.blur() } }} />
+          <span className="text-sm">%</span>
           <Button size="sm" isIconOnly variant="bordered" aria-label="Zoomer" onPress={() => changeZoom(0.25)}><Plus size={16} /></Button>
           <Button size="sm" variant="light" onPress={() => setZoom(1)}>100 %</Button>
           <Button size="sm" variant="bordered" startContent={<ImageDown size={16} />} onPress={exportPng}>Exporter en PNG</Button>

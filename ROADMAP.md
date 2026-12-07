@@ -51,7 +51,10 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 ## 6b. Impression, zoom, menu contextuel
 - Pools / Organisation : bloc `print:block` = une page par section+catégorie (`PrintHeader`, ligne « Label A | catégorie | Label B », labels en colonnes). L'écran reste inchangé.
 - Roadmap : 2 canvas par catégorie (`RoadmapCanvas`) : écran (spacieux, zoom boutons / Ctrl+molette, `data-zoomable`) et impression (`mode: 'print'`, compact, disposition **verticale**, paysage Letter 8,5×11 ou Legal 8,5×14 via `@page` choisi dans `PoolsVisualization`). Le trophée peut aussi s'ajouter dans l'onglet Visualisation.
-- `main.tsx` : zoom de l'interface bloqué (sauf `[data-zoomable]`) ; menu contextuel bloqué en production (sauf `[data-allow-contextmenu]`).
+- `lib/lockdown.ts` (appelé par `main.tsx`) : zoom de l'interface bloqué (molette, clavier, pincement ; sauf `[data-zoomable]`) ; menu contextuel bloqué en production (sauf `[data-allow-contextmenu]`) ; meta viewport `user-scalable=no`.
+- Zoom du roadmap : pourcentage saisissable, mémorisé dans localStorage `rutc2.roadmapZoom.<catégorie>`.
+- Impression Organisation : une ligne = un groupe par label (`break-inside-avoid`) pour ne jamais couper un groupe ; fond blanc, sans ombres (`index.css`, `@media print`).
+- `PoolActions` : « Annuler le lancement » (aucun match joué) et « Annuler la compétition » (cas extrême, mot de passe, `resetCompetition`).
 
 ## 7. Import / export Excel
 - `lib/tabular.ts` : lecture (`readRows`, `parseDateCell` accepte AAAA-MM-JJ, JJ/MM/AAAA, dates Excel), écriture `.xlsx` via dialogue Tauri + `writeFileBytes`.

@@ -17,7 +17,14 @@ body { @apply bg-background text-foreground antialiased; }
 @media print {
   .no-print { display: none !important; }
   main { padding: 0 !important; }
+  /* Fond blanc, aucune ombre portée */
+  html, body, #root, main { background: #fff !important; }
+  *, *::before, *::after { box-shadow: none !important; }
+  .bg-content1, .bg-background { background: #fff !important; }
 }
+
+/* Pas de zoom par pincement ; le roadmap (data-zoomable) a son propre zoom */
+html { touch-action: pan-x pan-y; }
 
 /* Conserver les couleurs de fond à l'impression (classements des pools, etc.) */
 .print-exact { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

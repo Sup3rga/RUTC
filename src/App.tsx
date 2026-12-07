@@ -76,7 +76,7 @@ export default function App() {
         }}
         onLogout={() => { setAuth(false); setIsLoggedIn(false); sessionStorage.a = '' }}
       />
-      <div className="min-w-0 flex-1 print:bg-white">
+      <div className="min-w-0 flex-1">
         <TopBar competitionName={activeCompetitionData?.competition.name} query={searchQuery} onQuery={(q) => { setSearchQuery(q); if (q && !['Participants', 'Planning', 'Rapports'].includes(activeTab)) setActiveTab('Participants') }} />
         <main className="mx-auto max-w-[1360px] px-10 pb-12 pt-8" key={store.currentCompetitionId + activeTab}>{renderPage()}</main>
       </div>

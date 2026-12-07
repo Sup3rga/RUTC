@@ -45,14 +45,16 @@ export default function PoolsOrganization({ competitionData }: { competitionData
                 ? (<><span className="text-left">{page.labels[0].label}</span><span className="text-center">{page.title}</span><span className="text-right">{page.labels[1].label}</span></>)
                 : (<span className="text-center">{page.title}</span>)}
             </div>
-            <div className="grid p-2 items-start gap-4" style={{ gridTemplateColumns: `repeat(${page.labels.length}, minmax(0, 1fr))` }}>
-              {page.labels.map(({ label, groups: list }, index) => (
-                <div key={label} className={index == 0 ? "print:border-r-2 print:border-slate" : ""}>
-                  {page.labels.length !== 2 && <h3 className="mb-2 font-semibold">{label}</h3>}
-                  {list.map((g) => <GroupCard key={g.key} competitionData={competitionData} groupKey={g.key} members={g.members} />)}
-                </div>
-              ))}
-            </div>
+            {/* Une ligne = un groupe de chaque label côte à côte ; une ligne n'est jamais coupée entre deux pages */}
+            {Array.from({ length: Math.max(...page.labels.map((l) => l.groups.length)) }, (_, row) => (
+              <div key={row} className="mb-3 grid items-start gap-4 break-inside-avoid" style={{ gridTemplateColumns: `repeat(${page.labels.length}, minmax(0, 1fr))` }}>
+                {page.labels.map(({ label, groups: list }) => (
+                  <div key={label} className="min-w-0">
+                    {list[row] && <GroupCard competitionData={competitionData} groupKey={list[row].key} members={list[row].members} />}
+                  </div>
+                ))}
+              </div>
+            ))}
           </section>
         ))}
       </div>
