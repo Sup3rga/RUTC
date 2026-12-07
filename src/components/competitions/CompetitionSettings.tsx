@@ -27,8 +27,15 @@ export default function CompetitionSettings({ competitionData }: { competitionDa
           onValueChange={(v) => updateActiveCompetition((x) => { x.competition.poolSize = Math.max(3, Number(v) || 3); x.pools = {} })} />
         <SimpleSelect label="Mode des pools (tournoi)" value={competition.poolMode || 'strict'} options={POOL_MODES} isDisabled={competitionData.isStarted}
           onChange={(v) => updateActiveCompetition((x) => { x.competition.poolMode = v as PoolMode; x.pools = {} })} />
+        <Checkbox isSelected={competition.poolHomeAndAway ?? false} isDisabled={competitionData.isStarted} onValueChange={(v) => updateActiveCompetition((x) => { x.competition.poolHomeAndAway = v; resetCompetition(x) })}>Matchs aller-retour pour la phase initiale</Checkbox>
+        {(competition.mode === 'montante' || competition.canonicalPoolCount) && (
+          <Checkbox isSelected={competition.finalsHomeAndAway ?? false} isDisabled={competitionData.isStarted} onValueChange={(v) => updateActiveCompetition((x) => { x.competition.finalsHomeAndAway = v; resetCompetition(x) })}>Matchs aller-retour pour les phases finales</Checkbox>
+        )}
         {competition.mode === 'tournoi' && (
           <>
+            <Checkbox isSelected={competition.canonicalPoolCount ?? false} isDisabled={competitionData.isStarted} onValueChange={(v) => updateActiveCompetition((x) => { x.competition.canonicalPoolCount = v; x.pools = {} })}>
+              Imposer un nombre canonique total par catégorie (poolSize × 2ⁿ)
+            </Checkbox>
             <Checkbox isSelected={competition.preemptivePoolScheduling ?? true}
               isDisabled={competitionData.isStarted}
               onValueChange={(v) => updateActiveCompetition((x) => { x.competition.preemptivePoolScheduling = v })}>

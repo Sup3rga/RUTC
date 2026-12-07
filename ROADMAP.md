@@ -18,8 +18,9 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 
 ## 3. Persistance (IMPORTANT)
 - SQLite géré par Rust : `src-tauri/src/database.rs` (structs typées, **un champ inconnu du struct est perdu à l'enregistrement**).
-- Tables `competitions`, `participants`, `matches`. Les données d'état sans colonne dédiée vont dans le JSON de la colonne `competitions.state` : `pools`, `winners`, `completedStages`, `isStarted`, `trophyImage`, `matchLimits`.
+- Tables `competitions`, `participants`, `matches`. Les données d'état sans colonne dédiée vont dans le JSON de la colonne `competitions.state` : `pools`, `winners`, `completedStages`, `isStarted`, `trophyImage`, `matchLimits`, `competitionOptions`.
 - **Ajouter un champ au niveau `CompetitionData`** : (1) `types.ts`, (2) `factory.newCompetition`, (3) struct `CompetitionData` Rust avec `#[serde(default)]`, (4) lecture `load_all_inner` (`state.get(..)`), (5) écriture `save_inner` (`json!{..}`). Aucune migration SQL nécessaire.
+- Les options de format des matchs (`poolHomeAndAway`, `finalsHomeAndAway`, `canonicalPoolCount`) sont conservées dans `competitions.state.competitionOptions` pour ne pas ajouter de colonnes SQL et rester compatibles avec les anciennes bases.
 - **Ajouter un champ dans `Competition`** : colonne dédiée → struct + `init_schema` (migration `ALTER TABLE`) + SELECT + INSERT/UPDATE (4 endroits).
 - Front : `lib/store.ts` (cache + `updateActiveCompetition(mutate)` qui enregistre et synchronise les 2 fenêtres). Hors base (localStorage `rutc2.*`) : minuteurs, images de fond/entête, matchs par jour (`lib/planner.ts`).
 
@@ -30,7 +31,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 | `pools.ts` | découpe en pools (strict / permissif), déplacements |
 | `advance.ts` | `progressCompetition` : génère les matchs de chaque étape quand la précédente est finie |
 | `standings.ts` | classement J V N D PTS d'une étape |
-| `schedule.ts` | `Scheduler` (matchs/jour, repos, **plafonds par intervalle `matchLimits`**) + `planMatches` |
+| `schedule.ts` | `Scheduler` (matchs/jour, repos, plafonds `matchLimits` par intervalle / jour / jours de semaine) + `planMatches` |
 | `simulate.ts` | simulation au lancement (utilise aussi `Scheduler` + `matchLimits`) |
 | `labels.ts` | libellés des étapes (`stepLabel`, `stageDescription`) |
 | `scoring.ts`, `forfeit.ts` | scores, forfaits |
@@ -45,7 +46,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 - `App.tsx` : navigation par onglets (`Accueil, Compétitions, Participants, Pools, Planning, Matchs, Rapports`) ; `PresentationPage` = 2ᵉ fenêtre (`#/present`).
 - **Pools** : `PoolsPage` (onglets Organisation / Visualisation) → `PoolsOrganization` (sections > catégories > labels, `GroupCard`, `PoolActions`, `SwapPlayers`, `MovePlayers`, `FinalsSummary`).
 - **Compétitions** : `CompetitionsPage` (réglages, trophée, périodes d'inactivité **avec import/export**, sections, catégories, sons, images).
-- **Planning** : `PlanningPage` → `PlanningToolbar`, `MatchLimits` (plafonds de matchs **avec import/export**), `DisplayOptions`, `PlanningFilters`, `PlanningTable`.
+- **Planning** : `PlanningPage` → `PlanningToolbar`, `MatchLimits` (plafonds de matchs par intervalle / jour / jours choisis, avec import/export), `DisplayOptions`, `PlanningFilters`, `PlanningTable`. `PrintHeader` est placé avant le titre imprimé ; tableau avec bordures et en-tête coloré.
 - **Rapports** : `BonusConfig` (seul endroit) + `ReportsTable`.
 
 ## 6b. Impression, zoom, menu contextuel
@@ -54,6 +55,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 - `lib/lockdown.ts` (appelé par `main.tsx`) : zoom de l'interface bloqué (molette, clavier, pincement ; sauf `[data-zoomable]`) ; menu contextuel bloqué en production (sauf `[data-allow-contextmenu]`) ; meta viewport `user-scalable=no`.
 - Zoom du roadmap : pourcentage saisissable, mémorisé dans localStorage `rutc2.roadmapZoom.<catégorie>`.
 - Impression Organisation : une ligne = un groupe par label (`break-inside-avoid`) pour ne jamais couper un groupe ; fond blanc, sans ombres (`index.css`, `@media print`).
+- Impression Planning : le tableau utilise `planning-print-table` ; en impression, le `thead` est forcé en `table-header-group` pour répéter les colonnes sur chaque page, les conteneurs débordants sont désactivés et les lignes restent indivisibles.
 - `PoolActions` : « Annuler le lancement » (aucun match joué) et « Annuler la compétition » (cas extrême, mot de passe, `resetCompetition`).
 
 ## 7. Import / export Excel
@@ -70,7 +72,8 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 
 ## 9. Historique
 - v1 : montée / tournoi, pools, planning, matchs, rapports, présentation.
-- Évolution 2 : onglets Pools (Organisation / Visualisation), ordre section > catégorie > label, roadmap canvas imprimable + trophée, plafonds de matchs par intervalle (import/export), import/export des périodes d'inactivité, suppression du doublon « Configuration des bonus » dans Rapports, ce fichier.
+- Évolution 2 : onglets Pools (Organisation / Visualisation), ordre section > catégorie > label, roadmap canvas imprimable + trophée, plafonds de matchs par intervalle (import/export), import/export des périodes d'inactivité, suppression du doublon « Configuration des bonus » dans Rapports.
+- Évolution 3 : plafonds de planning configurables sur tout l'intervalle, chaque jour ou certains jours de semaine ; options aller-retour pour la phase initiale et les phases finales ; contrainte canonique par catégorie `poolSize × 2ⁿ` (n ≥ 1) vérifiée avant lancement du tournoi ; en-tête et tableau améliorés à l'impression du planning. Les options de compétition sont persistées dans `state.competitionOptions` avec des valeurs par défaut pour les anciennes compétitions.
 
 ## 10. Idées / limites connues
 - Un roadmap très large (2 sections, 3 niveaux) est réduit à l'impression : choisir une grande feuille (A3) ou exporter en PNG.

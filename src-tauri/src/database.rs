@@ -38,6 +38,12 @@ pub struct Competition {
   pub preemptive_pool_scheduling: bool,
   #[serde(default = "default_max_matches_per_day")]
   pub max_matches_per_day: i32,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub pool_home_and_away: Option<bool>,
+  #[serde(default)]
+  pub finals_home_and_away: bool,
+  #[serde(default)]
+  pub canonical_pool_count: bool,
 }
 fn default_pool_scheduling_order() -> String { "ascending".to_string() }
 fn default_true() -> bool { true }
@@ -329,6 +335,9 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
         pool_scheduling_order: row.get(15)?,
         preemptive_pool_scheduling: row.get::<_, i32>(16)? != 0,
         max_matches_per_day: row.get(17)?,
+        pool_home_and_away: state.get("competitionOptions").and_then(|v| v.get("poolHomeAndAway")).and_then(|v| v.as_bool()),
+        finals_home_and_away: state.get("competitionOptions").and_then(|v| v.get("finalsHomeAndAway")).and_then(|v| v.as_bool()).unwrap_or(false),
+        canonical_pool_count: state.get("competitionOptions").and_then(|v| v.get("canonicalPoolCount")).and_then(|v| v.as_bool()).unwrap_or(false),
       };
       Ok(CompetitionData {
         competition,
@@ -430,6 +439,11 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
     "isStarted": data.is_started,
     "trophyImage": data.trophy_image,
     "matchLimits": data.match_limits,
+    "competitionOptions": {
+      "poolHomeAndAway": data.competition.pool_home_and_away,
+      "finalsHomeAndAway": data.competition.finals_home_and_away,
+      "canonicalPoolCount": data.competition.canonical_pool_count,
+    },
   });
 
   let tx = conn.transaction().map_err(e)?;

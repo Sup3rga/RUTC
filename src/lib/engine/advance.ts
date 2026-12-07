@@ -8,7 +8,7 @@
 import type { CompetitionData, Match } from '@/types'
 import { generateId } from '../factory'
 import { buildGroups } from './groups'
-import { calculateMatchScores, determineMatchWinner } from './scoring'
+import { calculateMatchScores } from './scoring'
 import { rankStage } from './standings'
 
 export function createMatch(data: CompetitionData, stage: string, participantAId: string, participantBId: string): Match {
@@ -41,6 +41,7 @@ export function progressCompetition(data: CompetitionData) {
   const isTournament = data.competition.mode === 'tournoi'
   const poolOrder = data.competition.poolSchedulingOrder || 'ascending'
   const preemptive = data.competition.preemptivePoolScheduling !== false
+  const finalsHomeAndAway = data.competition.finalsHomeAndAway === true && (!isTournament || data.competition.canonicalPoolCount === true)
   const levelOf = (id: string) => data.participants.find((p) => p.id === id)?.level ?? 0
   const average = (ids: string[]) => ids.length ? ids.reduce((sum, id) => sum + levelOf(id), 0) / ids.length : 0
   const orderedGroups = [...groups.entries()].sort((a, b) => {
@@ -74,10 +75,9 @@ export function progressCompetition(data: CompetitionData) {
     if (ids.length < 2) return []
 
     if (ids.length === 2) {
-      return [
-        [[ids[0], ids[1]]],
-        [[ids[1], ids[0]]],
-      ]
+      return data.competition.poolHomeAndAway === false
+        ? [[[ids[0], ids[1]]]]
+        : [[[ids[0], ids[1]]], [[ids[1], ids[0]]]]
     }
 
     const players: (string | null)[] = [
@@ -108,6 +108,10 @@ export function progressCompetition(data: CompetitionData) {
       players.splice(0, players.length, first, ...rotating)
     }
 
+    if (data.competition.poolHomeAndAway) {
+      const returnRounds = rounds.map((round) => round.map(([a, b]) => [b, a] as [string, string]))
+      return [...rounds, ...returnRounds]
+    }
     return rounds
   }
 
@@ -117,13 +121,11 @@ export function progressCompetition(data: CompetitionData) {
    */
   const roundRobin = (stage: string, participantIds: string[], homeAndAway = false) => {
     if (participantIds.length < 2) { data.winners[stage] = participantIds[0]; return }
-    if (participantIds.length === 2 && homeAndAway) {
-      addMatch(stage, participantIds[0], participantIds[1])
-      addMatch(stage, participantIds[1], participantIds[0])
-      return
-    }
     for (let i = 0; i < participantIds.length; i++) {
-      for (let j = i + 1; j < participantIds.length; j++) addMatch(stage, participantIds[i], participantIds[j])
+      for (let j = i + 1; j < participantIds.length; j++) {
+        addMatch(stage, participantIds[i], participantIds[j])
+        if (homeAndAway) addMatch(stage, participantIds[j], participantIds[i])
+      }
     }
   }
 
@@ -174,7 +176,7 @@ export function progressCompetition(data: CompetitionData) {
       matches: pool.rounds.flat(),
       existingPairs: new Set(
         matchesOfStage(pool.stage).map((match) =>
-          pool.members.length === 2
+          data.competition.poolHomeAndAway || pool.members.length === 2
             ? `${match.participantAId}->${match.participantBId}`
             : [match.participantAId, match.participantBId].sort().join('<->')
         )
@@ -191,7 +193,7 @@ export function progressCompetition(data: CompetitionData) {
         if (!match) return
 
         const [participantAId, participantBId] = match
-        const pairKey = members.length === 2
+        const pairKey = data.competition.poolHomeAndAway || members.length === 2
           ? `${participantAId}->${participantBId}`
           : [participantAId, participantBId].sort().join('<->')
         if (!existingPairs.has(pairKey)) {
@@ -225,14 +227,18 @@ export function progressCompetition(data: CompetitionData) {
             else addMatch(stage, participantIds[memberCount - 1], participantIds[memberCount - 2])
           })
           const stageMatches = matchesOfStage(stage)
+          const legs = data.competition.poolHomeAndAway ? 2 : 1
           if (memberCount > 1 && stageMatches.length && stageMatches.every((m) => m.isDone)) {
-            const winner = determineMatchWinner(data.participants, stageMatches[stageMatches.length - 1])
-            if (stageMatches.length < memberCount - 1) {
-              addMatch(stage, winner, participantIds[memberCount - 2 - stageMatches.length])
+            const encounters = Math.floor(stageMatches.length / legs)
+            if (legs === 2 && stageMatches.length % 2 === 1) {
+              const firstLeg = stageMatches[stageMatches.length - 1]
+              addMatch(stage, firstLeg.participantBId, firstLeg.participantAId)
             } else {
-              data.winners[qualifiedKey] = winner
+              const winner = rankStage(data, stage, [...new Set(stageMatches.flatMap((m) => [m.participantAId, m.participantBId]))])[0]
+              if (encounters < memberCount - 1) addMatch(stage, winner, participantIds[memberCount - 2 - encounters])
+              else data.winners[qualifiedKey] = winner
+              changed = true
             }
-            changed = true
           }
         } else {
           // ----- Tournoi : pools, puis pool des gagnants s'il y en a plusieurs
@@ -252,7 +258,8 @@ export function progressCompetition(data: CompetitionData) {
             const stage = `${groupKey}|p${poolIndex}`
 
             if (!preemptive) {
-              markStageDone(stage, () => roundRobin(stage, poolMembers, true))
+              const legacyTwoMemberReturn = data.competition.poolHomeAndAway == null && poolMembers.length === 2
+              markStageDone(stage, () => roundRobin(stage, poolMembers, data.competition.poolHomeAndAway === true || legacyTwoMemberReturn))
             } else if (poolMembers.length === 1 && !data.winners[stage]) {
               // Un pool d'un seul participant est gagné automatiquement.
               data.winners[stage] = poolMembers[0]
@@ -268,7 +275,7 @@ export function progressCompetition(data: CompetitionData) {
               changed = true
             } else {
               const winnersPool = groupKey + '|w'
-              markStageDone(winnersPool, () => roundRobin(winnersPool, poolWinners, true))
+              markStageDone(winnersPool, () => roundRobin(winnersPool, poolWinners, finalsHomeAndAway))
               finalizeStage(winnersPool)
               if (data.winners[winnersPool]) {
                 data.winners[qualifiedKey] = data.winners[winnersPool]
@@ -289,7 +296,7 @@ export function progressCompetition(data: CompetitionData) {
     sectionFinals.forEach((groupKeys, sectionCategory) => {
       const finalStage = sectionCategory + '|f'
       if (groupKeys.every((k) => data.winners[k + '|L'])) {
-        markStageDone(finalStage, () => roundRobin(finalStage, groupKeys.map((k) => data.winners[k + '|L'])))
+        markStageDone(finalStage, () => roundRobin(finalStage, groupKeys.map((k) => data.winners[k + '|L']), finalsHomeAndAway))
         finalizeStage(finalStage)
       }
       const categoryId = sectionCategory.split('|')[1]

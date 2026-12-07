@@ -38,6 +38,9 @@ export function newCompetition(f: NewCompetitionForm): CompetitionData {
       poolSchedulingOrder: f.poolSchedulingOrder || 'ascending',
       preemptivePoolScheduling: f.preemptivePoolScheduling ?? true,
       maxMatchesPerDay: 4, // MCA 5 : valeur par défaut
+      poolHomeAndAway: false,
+      finalsHomeAndAway: false,
+      canonicalPoolCount: false,
     },
     participants: [],
     matches: [],

@@ -23,14 +23,17 @@ const roundRobin = (ids: string[], homeAndAway: boolean): Pair[] => {
   if (ids.length < 2) return []
   if (ids.length === 2 && homeAndAway) return [[ids[0], ids[1]], [ids[1], ids[0]]]
   const pairs: Pair[] = []
-  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) pairs.push([ids[i], ids[j]])
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    pairs.push([ids[i], ids[j]])
+    if (homeAndAway) pairs.push([ids[j], ids[i]])
+  }
   return pairs
 }
 
 /** Même ordre de confrontations que le moteur advance.ts. */
 const buildPoolMatches = (ids: string[]): Pair[] => {
   if (ids.length < 2) return []
-  if (ids.length === 2) return [[ids[0], ids[1]], [ids[1], ids[0]]]
+  if (ids.length === 2) return [[ids[0], ids[1]]]
 
   const players: (string | null)[] = [
     ids[0],
@@ -56,7 +59,8 @@ const buildPoolMatches = (ids: string[]): Pair[] => {
     players.splice(0, players.length, first, ...rotating)
   }
 
-  return rounds.flat()
+  const firstLeg = rounds.flat()
+  return firstLeg
 }
 
 function poolAverageLevel(pool: string[], participants: CompetitionData['participants']): number {
@@ -82,7 +86,9 @@ function run(data: CompetitionData, pools: Record<string, string[][]>, days: str
   }
 
   const groups = [...buildGroups(data)]
+  const headToHead = (a: string, b: string): Pair[] => data.competition.poolHomeAndAway ? [[a, b], [b, a]] : [[a, b]]
   const isTournament = data.competition.mode === 'tournoi'
+  const finalsHomeAndAway = data.competition.finalsHomeAndAway === true && (!isTournament || data.competition.canonicalPoolCount === true)
   const poolWinners = new Map<string, string[]>() // groupe -> vainqueurs de pools
   const qualified = new Map<string, string>() // groupe -> qualifié
 
@@ -92,8 +98,8 @@ function run(data: CompetitionData, pools: Record<string, string[][]>, days: str
       const ids = list.map((p) => p.id)
       if (ids.length < 2) { qualified.set(key, ids[0]); continue }
       const chain = `M|${key}`
-      scheduler.setLast(chain, placeStage([[ids[ids.length - 1], ids[ids.length - 2]]]))
-      for (let k = 1; k <= ids.length - 2; k++) placeStage([[chain, ids[ids.length - 2 - k]]])
+      scheduler.setLast(chain, placeStage(headToHead(ids[ids.length - 1], ids[ids.length - 2])))
+      for (let k = 1; k <= ids.length - 2; k++) placeStage(headToHead(chain, ids[ids.length - 2 - k]))
       qualified.set(key, chain)
     }
   } else {
@@ -104,7 +110,13 @@ function run(data: CompetitionData, pools: Record<string, string[][]>, days: str
         pool,
         winnerId: pool.length < 2 ? pool[0] : `W|${key}|${index}`,
         avgLevel: poolAverageLevel(pool, data.participants),
-        matches: buildPoolMatches(pool),
+        matches: (() => {
+          const firstLeg = buildPoolMatches(pool)
+          const legacyTwoMemberReturn = data.competition.poolHomeAndAway == null && pool.length === 2
+          return data.competition.poolHomeAndAway === true || legacyTwoMemberReturn
+            ? [...firstLeg, ...firstLeg.map(([a, b]) => [b, a] as Pair)]
+            : firstLeg
+        })(),
         lastDay: '',
       }))
     )
@@ -153,7 +165,7 @@ function run(data: CompetitionData, pools: Record<string, string[][]>, days: str
     for (const [key, winners] of poolWinners) {
       if (winners.length < 2) { qualified.set(key, winners[0]); continue }
       const id = `Q|${key}`
-      scheduler.setLast(id, placeStage(roundRobin(winners, true)))
+      scheduler.setLast(id, placeStage(roundRobin(winners, finalsHomeAndAway)))
       qualified.set(key, id)
     }
   }
@@ -167,7 +179,7 @@ function run(data: CompetitionData, pools: Record<string, string[][]>, days: str
   const finals = new Map<string, string[]>() // catégorie -> vainqueurs de finales
   for (const [sc, ids] of bySectionCategory) {
     let id = ids[0]
-    if (ids.length > 1) { id = `F|${sc}`; scheduler.setLast(id, placeStage(roundRobin(ids, false))) }
+    if (ids.length > 1) { id = `F|${sc}`; scheduler.setLast(id, placeStage(roundRobin(ids, finalsHomeAndAway))) }
     const category = sc.split('|')[1]
     finals.set(category, [...(finals.get(category) || []), id])
   }

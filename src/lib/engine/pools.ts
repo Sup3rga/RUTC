@@ -38,6 +38,24 @@ export function poolSizes(n: number, k: number, mode: PoolMode): number[] {
   return best
 }
 
+
+/** Vérifie que le total de chaque catégorie est q × 2ⁿ (n ≥ 1). */
+export function canonicalPoolCountIssues(data: CompetitionData): string[] {
+  const q = Math.max(3, data.competition.poolSize || 3)
+  const totals = new Map<string, number>()
+  buildGroups(data).forEach((members, key) => {
+    const categoryId = key.split('|')[1]
+    totals.set(categoryId, (totals.get(categoryId) || 0) + members.length)
+  })
+  return [...totals].filter(([, total]) => {
+    const ratio = total / q
+    return ratio < 2 || !Number.isInteger(ratio) || !Number.isInteger(Math.log2(ratio))
+  }).map(([categoryId, total]) => {
+    const category = data.competition.categories.find((item) => item.id === categoryId)?.name || categoryId
+    return `${category} : ${total} participant(s), attendu ${q} × 2ⁿ (n ≥ 1)`
+  })
+}
+
 /** Pools de chaque groupe (sans modifier les données). */
 export function computePools(data: CompetitionData): Record<string, string[][]> {
   const result: Record<string, string[][]> = {}

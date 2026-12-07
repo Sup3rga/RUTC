@@ -21,6 +21,27 @@ body { @apply bg-background text-foreground antialiased; }
   html, body, #root, main { background: #fff !important; }
   *, *::before, *::after { box-shadow: none !important; }
   .bg-content1, .bg-background { background: #fff !important; }
+
+  /* Répéter l'en-tête du tableau de planning sur chaque page imprimée. */
+  .planning-print-table,
+  .planning-print-table > div {
+    overflow: visible !important;
+  }
+  .planning-print-table table {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+  .planning-print-table thead {
+    display: table-header-group !important;
+  }
+  .planning-print-table tbody {
+    display: table-row-group !important;
+  }
+  .planning-print-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
 }
 
 /* Pas de zoom par pincement ; le roadmap (data-zoomable) a son propre zoom */

@@ -9,7 +9,7 @@ import { findParticipantCategory, buildGroups } from '@/lib/engine/groups'
 import { formatDate } from '@/lib/dates'
 import { getPerDay } from '@/lib/planner'
 import { simulateCompetition } from '@/lib/engine/simulate'
-import { computePools, generatePools, poolsAreConsistent, singleMemberPools } from '@/lib/engine/pools'
+import { canonicalPoolCountIssues, computePools, generatePools, poolsAreConsistent, singleMemberPools } from '@/lib/engine/pools'
 
 export default function PoolActions({ competitionData }: { competitionData: CompetitionData }) {
   const isTournament = competitionData.competition.mode === 'tournoi'
@@ -18,6 +18,11 @@ export default function PoolActions({ competitionData }: { competitionData: Comp
     if (buildGroups(competitionData).size === 0) return alert('Aucun groupe : ajoutez des participants admis et définissez les catégories.')
     const missingLabels = competitionData.participants.filter((p) => findParticipantCategory(competitionData, p) && !p.label).length
     if (missingLabels) return alert(`${missingLabels} participant(s) n’ont pas de label. Renseignez leur label dans l’onglet Participants.`)
+
+    if (isTournament && competitionData.competition.canonicalPoolCount) {
+      const issues = canonicalPoolCountIssues(competitionData)
+      if (issues.length) return alert(`Impossible de lancer : le nombre de participants ne respecte pas la contrainte canonique (q × 2ⁿ, n ≥ 1).\n\n${issues.join('\n')}`)
+    }
 
     // Tournoi : pools à jour ? aucun pool à 1 seul membre ?
     let pools = competitionData.pools

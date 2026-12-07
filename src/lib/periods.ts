@@ -31,7 +31,14 @@ export async function readMatchLimits(file: File): Promise<ImportReport<MatchLim
     if (!startDate || !endDate) report.rejected.push(`Ligne ${i + 2} : date de début ou de fin illisible`)
     else if (endDate < startDate) report.rejected.push(`Ligne ${i + 2} : la fin est avant le début`)
     else if (!isFinite(quantity) || quantity < 0 || String(cell(row, 'qte_match', 'qte match') ?? '').trim() === '') report.rejected.push(`Ligne ${i + 2} : qte_match invalide`)
-    else report.accepted.push({ startDate, endDate, maxMatches: Math.round(quantity) })
+    else {
+      const rawScope = String(cell(row, 'mode', 'portee', 'portée') ?? 'interval').trim().toLowerCase()
+      const scope = rawScope === 'daily' || rawScope === 'weekdays' ? rawScope : 'interval'
+      const rawDays = String(cell(row, 'jours', 'weekdays') ?? '').trim()
+      const weekdays = rawDays ? rawDays.split(/[;, ]+/).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : []
+      if (scope === 'weekdays' && !weekdays.length) report.rejected.push(`Ligne ${i + 2} : indiquez au moins un jour (0=dimanche … 6=samedi)`)
+      else report.accepted.push({ startDate, endDate, maxMatches: Math.round(quantity), scope, ...(scope === 'weekdays' ? { weekdays } : {}) })
+    }
   })
   sortByStart(report.accepted)
   return report
@@ -41,4 +48,4 @@ export const exportOffPeriods = (list: OffPeriod[], competitionName: string) =>
   saveRowsAsXlsx(list.map((p) => ({ debut: p.startDate, fin: p.endDate })), ['debut', 'fin'], 'Inactivité', `inactivite-${slug(competitionName)}.xlsx`)
 
 export const exportMatchLimits = (list: MatchLimit[], competitionName: string) =>
-  saveRowsAsXlsx(list.map((l) => ({ debut: l.startDate, fin: l.endDate, qte_match: l.maxMatches })), ['debut', 'fin', 'qte_match'], 'Dates', `dates-matchs-${slug(competitionName)}.xlsx`)
+  saveRowsAsXlsx(list.map((l) => ({ debut: l.startDate, fin: l.endDate, qte_match: l.maxMatches, mode: l.scope || 'interval', jours: (l.weekdays || []).join(',') })), ['debut', 'fin', 'qte_match', 'mode', 'jours'], 'Dates', `dates-matchs-${slug(competitionName)}.xlsx`)

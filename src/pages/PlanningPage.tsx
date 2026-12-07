@@ -10,6 +10,7 @@ import PlanningToolbar from '@/components/planning/PlanningToolbar'
 import DisplayOptions from '@/components/planning/DisplayOptions'
 import PlanningFilters, { type FilterMode } from '@/components/planning/PlanningFilters'
 import PlanningTable from '@/components/planning/PlanningTable'
+import PrintHeader from '@/components/common/PrintHeader'
 
 export default function PlanningPage({ competitionData, query }: { competitionData: CompetitionData; query: string }) {
   const competitionId = competitionData.competition.id
@@ -37,6 +38,7 @@ export default function PlanningPage({ competitionData, query }: { competitionDa
 
   return (
     <>
+      <PrintHeader />
       <PageTitle>Planning des matchs</PageTitle>
       <PlanningToolbar competitionData={competitionData} maxMatchesPerDay={maxMatchesPerDay} onMaxMatchesPerDay={setMaxMatchesPerDay} onPrint={() => setPrinting(true)} />
       <MatchLimits competitionData={competitionData} />

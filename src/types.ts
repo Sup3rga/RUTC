@@ -35,10 +35,14 @@ export interface OffPeriod {
 }
 
 /** Plafond de matchs sur un intervalle de dates : au plus `maxMatches` matchs entre `startDate` et `endDate` (inclus). */
+export type MatchLimitScope = 'interval' | 'daily' | 'weekdays'
+
 export interface MatchLimit {
   startDate: string // AAAA-MM-JJ
   endDate: string
   maxMatches: number
+  scope?: MatchLimitScope // absent = ancien comportement : total sur l'intervalle
+  weekdays?: number[] // 0 dimanche ... 6 samedi, utilisé avec scope='weekdays'
 }
 
 /** Informations supplémentaires affichées dans le planning (le nom du participant est toujours affiché). */
@@ -77,6 +81,9 @@ export interface Competition {
   poolSchedulingOrder: PoolSchedulingOrder // ordre de priorité des pools
   preemptivePoolScheduling: boolean // planifier le premier match de chaque pool avant les suivants
   maxMatchesPerDay: number // MCA 5 : maximum de matchs par jour
+  poolHomeAndAway?: boolean // matchs aller-retour dans la première phase
+  finalsHomeAndAway?: boolean // matchs aller-retour dans les phases finales (sauf ultime finale)
+  canonicalPoolCount?: boolean // impose q × 2^n participants par groupe/catégorie
 }
 
 export interface Participant {

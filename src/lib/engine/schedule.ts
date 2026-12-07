@@ -25,6 +25,7 @@ export class Scheduler {
   private last: Record<string, string> = {} // dernier jour joué par participant
   private limits: MatchLimit[]
   private limitCount: number[] // matchs déjà placés dans chaque intervalle plafonné
+  private limitDayCount: Record<string, number>[] // compteurs par date pour les règles quotidiennes / jours choisis
 
   constructor(days: string[], perDay: number, rest = 0, limits: MatchLimit[] = []) {
     this.days = days
@@ -32,18 +33,26 @@ export class Scheduler {
     this.rest = Math.max(0, Math.round(rest) || 0)
     this.limits = limits.filter((l) => l.startDate && l.endDate)
     this.limitCount = this.limits.map(() => 0)
+    this.limitDayCount = this.limits.map(() => ({}))
   }
 
   private inLimit = (l: MatchLimit, day: string) => day >= l.startDate && day <= l.endDate
 
-  /** Un plafond d'intervalle est-il déjà atteint pour ce jour ? */
+  /** Une règle de plafond est-elle atteinte pour ce jour ? */
   private limitReached(day: string) {
-    return this.limits.some((l, i) => this.inLimit(l, day) && this.limitCount[i] >= l.maxMatches)
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
+    return this.limits.some((l, i) => {
+      if (!this.inLimit(l, day)) return false
+      const scope = l.scope || 'interval' // compatibilité avec les anciennes configurations
+      if (scope === 'interval') return this.limitCount[i] >= l.maxMatches
+      if (scope === 'daily') return (this.limitDayCount[i][day] || 0) >= l.maxMatches
+      return (l.weekdays || []).includes(weekday) && (this.limitDayCount[i][day] || 0) >= l.maxMatches
+    })
   }
 
   private mark(day: string, a: string, b: string) {
     this.count[day] = (this.count[day] || 0) + 1
-    this.limits.forEach((l, i) => { if (this.inLimit(l, day)) this.limitCount[i]++ })
+    this.limits.forEach((l, i) => { if (this.inLimit(l, day)) { this.limitCount[i]++; this.limitDayCount[i][day] = (this.limitDayCount[i][day] || 0) + 1 } })
     ;(this.busy[day] ||= new Set()).add(a).add(b)
     for (const id of [a, b]) if (!this.last[id] || day > this.last[id]) this.last[id] = day
   }

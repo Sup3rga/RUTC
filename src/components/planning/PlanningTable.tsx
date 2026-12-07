@@ -4,7 +4,6 @@ import { updateActiveCompetition } from '@/lib/store'
 import { currentDate, formatDate } from '@/lib/dates'
 import { matchDetails, participantFullName } from '@/lib/engine/labels'
 import DateField from '@/components/common/DateField'
-import PrintHeader from '@/components/common/PrintHeader'
 import PaginationBar, { usePaged } from '@/components/common/TablePagination'
 
 /**
@@ -60,15 +59,14 @@ export default function PlanningTable({ competitionData, rows, resetKey, printMo
 
   return (
     <>
-      <PrintHeader />
       {/* Lignes passées en « children » (pas en `items`) : les matchs sont modifiés sur place, une collection
           en cache ne rafraîchirait pas les dates après la planification automatique. */}
-      <Table aria-label="Planning des matchs" bottomContent={printMode ? null : <PaginationBar paged={paged} />}>
-        <TableHeader columns={columns}>{(c) => <TableColumn key={c.key}>{c.label}</TableColumn>}</TableHeader>
+      <Table className="planning-print-table print:border-collapse print:[&_th]:border print:[&_th]:border-black print:[&_td]:border print:[&_td]:border-black" aria-label="Planning des matchs" bottomContent={printMode ? null : <PaginationBar paged={paged} />}>
+        <TableHeader columns={columns}>{(c) => <TableColumn key={c.key} className="print-exact print:border print:border-black print:bg-gray-200 print:text-black">{c.label}</TableColumn>}</TableHeader>
         <TableBody emptyContent="Aucun match à afficher.">
           {shown.map((match) => (
             <TableRow key={`${match.id}|${match.scheduledDay || ''}|${match.isDone}`}>
-              {columns.map((c) => <TableCell key={c.key} className={c.key === 'antagonist' || c.key === 'protagonist' ? 'font-medium' : ''}>{cell(match, c.key)}</TableCell>)}
+              {columns.map((c) => <TableCell key={c.key} className={`print:border print:border-black ${c.key === 'antagonist' || c.key === 'protagonist' ? 'font-medium' : ''}`}>{cell(match, c.key)}</TableCell>)}
             </TableRow>
           ))}
         </TableBody>
