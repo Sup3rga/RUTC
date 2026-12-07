@@ -2,6 +2,7 @@ import { Button } from '@heroui/react'
 import type { CompetitionData } from '@/types'
 import { updateActiveCompetition } from '@/lib/store'
 import Section from '@/components/common/Section'
+import { imageFileToPng } from '@/lib/image'
 
 const MAX_SIDE = 600 // taille maximale (px) : garde la base légère
 
@@ -9,29 +10,20 @@ const MAX_SIDE = 600 // taille maximale (px) : garde la base légère
 export default function TrophyImage({ competitionData }: { competitionData: CompetitionData }) {
   const trophy = competitionData.trophyImage || ''
 
-  const pick = (file?: File) => {
+  const pick = async (file?: File) => {
     if (!file) return
-    if (file.type !== 'image/png') return alert('Choisissez une image au format PNG.')
-    const url = URL.createObjectURL(file)
-    const image = new Image()
-    image.onload = () => {
-      const k = Math.min(1, MAX_SIDE / Math.max(image.width, image.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.round(image.width * k))
-      canvas.height = Math.max(1, Math.round(image.height * k))
-      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-      const dataUrl = canvas.toDataURL('image/png')
-      URL.revokeObjectURL(url)
+    try {
+      const dataUrl = await imageFileToPng(file, MAX_SIDE)
       updateActiveCompetition((data) => { data.trophyImage = dataUrl })
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Image illisible.')
     }
-    image.onerror = () => { URL.revokeObjectURL(url); alert('Image illisible.') }
-    image.src = url
   }
 
   return (
     <Section title="Trophée (roadmap des pools)">
-      <p className="text-sm text-default-500">Image PNG affichée au centre du roadmap, au-dessus de la finale ultime (ou de la finale).</p>
-      <input type="file" accept="image/png" className="text-sm" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+      <p className="text-sm text-default-500">Image affichée au centre du roadmap, au-dessus de la finale ultime (ou de la finale).</p>
+      <input type="file" accept="image/*" className="text-sm" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
       {trophy ? (
         <div className="grid gap-3">
           <img src={trophy} alt="Aperçu du trophée" className="max-h-48 w-fit rounded-lg border border-divider bg-slate-100 object-contain p-2" />

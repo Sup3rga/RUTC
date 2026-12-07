@@ -22,7 +22,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 - **Ajouter un champ au niveau `CompetitionData`** : (1) `types.ts`, (2) `factory.newCompetition`, (3) struct `CompetitionData` Rust avec `#[serde(default)]`, (4) lecture `load_all_inner` (`state.get(..)`), (5) écriture `save_inner` (`json!{..}`). Aucune migration SQL nécessaire.
 - Les options de format des matchs (`poolHomeAndAway`, `finalsHomeAndAway`, `canonicalPoolCount`) sont conservées dans `competitions.state.competitionOptions` pour ne pas ajouter de colonnes SQL et rester compatibles avec les anciennes bases.
 - **Ajouter un champ dans `Competition`** : colonne dédiée → struct + `init_schema` (migration `ALTER TABLE`) + SELECT + INSERT/UPDATE (4 endroits).
-- Front : `lib/store.ts` (cache + `updateActiveCompetition(mutate)` qui enregistre et synchronise les 2 fenêtres). Hors base (localStorage `rutc2.*`) : minuteurs, images de fond/entête, matchs par jour (`lib/planner.ts`).
+- Front : `lib/store.ts` (cache + `updateActiveCompetition(mutate)` qui enregistre et synchronise les 2 fenêtres). Hors base (localStorage `rutc2.*`) : minuteurs, images de fond/entête, matchs par jour (`lib/planner.ts`). Toutes les images importées (fond, entête, trophée) sont normalisées en PNG via `lib/image.ts` afin de préserver la transparence.
 - Heure des matchs : `Match.scheduledTime` (`HH:MM`), persistée dans la colonne SQLite `matches.scheduled_time` avec migration additive ; défaut interface/nouveaux matchs `11:40`.
 
 ## 4. Moteur (`src/lib/engine/`)
@@ -41,7 +41,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 - `lib/roadmap/tree.ts` : `buildRoadmaps(data)` → arbre par catégorie (pools → pool des gagnants → finale de section → ultime finale). Étapes futures = *placeholders* (« 1er du Pool Z », « Qualifié · Label A », « Vainqueur · Section »), remplacés par les noms dès que `data.winners` / les matchs existent. Pools non générés → aperçu via `computePools`.
 - `lib/roadmap/draw.ts` : disposition + dessin canvas (étape finale au centre, sous-arbres alternés gauche/droite, pools à l'extérieur, trophée au-dessus de la racine). Constantes de taille en haut du fichier.
 - `components/pools/RoadmapCanvas.tsx` (canvas, export PNG), `PoolsVisualization.tsx` (impression paysage, 1 catégorie / page).
-- Trophée : `components/competitions/TrophyImage.tsx` (PNG réduit à 600 px, data URL dans `data.trophyImage`).
+- Images importées : `lib/image.ts` centralise la conversion en PNG avec canal alpha et redimensionnement ; utilisé par le fond, l'entête et le trophée. Le trophée est limité à 600 px, les images de présentation à 1920 px.
 
 ## 6. Pages et composants
 - `App.tsx` : navigation par onglets (`Accueil, Compétitions, Participants, Pools, Planning, Matchs, Rapports`) ; `PresentationPage` = 2ᵉ fenêtre (`#/present`).
@@ -74,6 +74,7 @@ Connexion : admin / admin. Interface en français. Commentaires de code en fran�
 - Les dates saisies à la main dans le planning ne sont pas bloquées par les plafonds (seule la planification automatique les respecte).
 
 ## 9. Historique
+- Évolution 6 : toutes les images importées dans l'application (fond de présentation, entête et trophée) passent par `lib/image.ts` et sont encodées en PNG avec canal alpha, afin d'éviter tout fond noir lié à une conversion JPEG.
 - v1 : montée / tournoi, pools, planning, matchs, rapports, présentation.
 - Évolution 4 : options communes d'affichage des matchs pour montrer/masquer le nom de la compétition et la date sur la présentation en direct, les affiches et les résultats imprimés ; réglages partagés entre les fenêtres et conservés localement, activés par défaut.
 - Évolution 2 : onglets Pools (Organisation / Visualisation), ordre section > catégorie > label, roadmap canvas imprimable + trophée, plafonds de matchs par intervalle (import/export), import/export des périodes d'inactivité, suppression du doublon « Configuration des bonus » dans Rapports.

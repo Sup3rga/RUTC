@@ -17,7 +17,7 @@ export default function PresentationPage() {
   const matches = Object.keys(live).map((id) => competitionData?.matches.find((m) => m.id === id)).filter(Boolean)
 
   return (
-    <div className="min-h-screen bg-white bg-cover bg-center px-[5vw] py-8 pt-2 text-center text-[#111]" style={backgroundImage ? { backgroundImage: `url(${backgroundImage})` } : undefined}>
+    <div className="min-h-screen bg-[#f5f5f3] bg-cover bg-center px-[5vw] py-8 text-center text-[#111]" style={backgroundImage ? { backgroundImage: `url(${backgroundImage})` } : undefined}>
       <TimerSounds windowKind="presentation" />
       {headerImage && <img src={headerImage} alt="Entête" className="mx-auto mb-5 max-h-[18vh] max-w-full object-contain" />}
       {displaySettings.showCompetitionName && <h1 className="font-[Impact,'Arial_Narrow',sans-serif] text-[clamp(30px,4vw,54px)] font-semibold uppercase tracking-wide">{competitionData?.competition.name}</h1>}
