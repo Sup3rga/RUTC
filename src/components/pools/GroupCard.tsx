@@ -53,7 +53,7 @@ export default function GroupCard({ competitionData, groupKey, members }: Props)
   const winnersPoolIds = pools.map((_, i) => competitionData.winners[`${groupKey}|p${i}`]).filter(Boolean)
 
   return (
-    <Card shadow="sm" className="mb-3 break-inside-avoid">
+    <Card shadow="none" className="mb-3 break-inside-avoid shadow-md print:shadow-none">
       <CardBody className="gap-3 p-5">
         <h3 className="font-semibold">
           {stageDescription(competitionData, groupKey + '|L').replace(' · Qualifié', '')}

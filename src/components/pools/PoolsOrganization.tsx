@@ -45,10 +45,10 @@ export default function PoolsOrganization({ competitionData }: { competitionData
                 ? (<><span className="text-left">{page.labels[0].label}</span><span className="text-center">{page.title}</span><span className="text-right">{page.labels[1].label}</span></>)
                 : (<span className="text-center">{page.title}</span>)}
             </div>
-            <div className="grid items-start gap-4" style={{ gridTemplateColumns: `repeat(${page.labels.length}, minmax(0, 1fr))` }}>
-              {page.labels.map(({ label, groups: list }) => (
-                <div key={label}>
-                  {page.labels.length !== 2 && <h3 className="mb-2 font-semibold">Label {label}</h3>}
+            <div className="grid p-2 items-start gap-4" style={{ gridTemplateColumns: `repeat(${page.labels.length}, minmax(0, 1fr))` }}>
+              {page.labels.map(({ label, groups: list }, index) => (
+                <div key={label} className={index == 0 ? "print:border-r-2 print:border-slate" : ""}>
+                  {page.labels.length !== 2 && <h3 className="mb-2 font-semibold">{label}</h3>}
                   {list.map((g) => <GroupCard key={g.key} competitionData={competitionData} groupKey={g.key} members={g.members} />)}
                 </div>
               ))}
