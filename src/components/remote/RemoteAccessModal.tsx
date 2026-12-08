@@ -49,10 +49,10 @@ export default function RemoteAccessModal({ isOpen, onClose }: { isOpen: boolean
             <ModalBody className="gap-4">
               <div className="flex items-center justify-between rounded-lg bg-default-100 p-3">
                 <div>
-                  <div className="font-medium">Activer la saisie à distance</div>
-                  <small className="text-default-500">Un téléphone ou une tablette peut entrer les scores, sans compte : le lien contient le code d'accès.</small>
+                  <div className="font-medium">Activer le lien permanent de saisie mobile</div>
+                  <small className="text-default-500">Le lien peut être enregistré dans les favoris du téléphone. Désactiver cette option révoque immédiatement les anciens liens et déconnecte les appareils.</small>
                 </div>
-                <Switch isSelected={!!info?.enabled} onValueChange={(v) => run(() => remoteSetEnabled(v))} aria-label="Activer la saisie mobile" />
+                <Switch isSelected={!!info?.enabled} onValueChange={(v) => run(() => remoteSetEnabled(v))} aria-label="Activer le lien permanent de saisie mobile" />
               </div>
 
               {error && <p className="text-sm text-danger">{error}</p>}
@@ -73,7 +73,7 @@ export default function RemoteAccessModal({ isOpen, onClose }: { isOpen: boolean
                       <p className="text-sm">Scannez le QR code avec l'appareil photo du téléphone, ou ouvrez ce lien :</p>
                       <code className="break-all rounded-lg bg-default-100 p-2 text-xs">{link.url}</code>
                       <div><Button size="sm" startContent={<Copy size={14} />} onPress={copy}>{copied ? 'Copié' : 'Copier le lien'}</Button></div>
-                      {link.kind === 'local' && <small className="text-default-500">Le téléphone doit être sur le même réseau Wi-Fi que cet ordinateur.</small>}
+                      {link.kind === 'local' && <small className="text-default-500">Le téléphone doit être sur le même réseau Wi-Fi. Pour conserver le favori, l’adresse IP de cet ordinateur doit rester stable.</small>}
                     </div>
                   </div>
                 </>

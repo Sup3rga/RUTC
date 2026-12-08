@@ -160,18 +160,30 @@ pub async fn remote_info(state: State<'_, RemoteState>) -> Result<Info, String> 
 /// Active ou désactive le serveur (le choix est mémorisé pour le prochain démarrage).
 #[tauri::command]
 pub async fn remote_set_enabled(state: State<'_, RemoteState>, enabled: bool) -> Result<Info, String> {
-  let port = {
+  let previous = state.config.lock().unwrap().clone();
+  let (port, token) = {
     let mut config = state.config.lock().unwrap();
     config.enabled = enabled;
-    config.port
+    // Désactiver le lien révoque aussi son ancien code : un favori copié avant
+    // la désactivation ne doit pas redevenir valide lors d'une réactivation.
+    if !enabled {
+      config.token = generate_token();
+    }
+    (config.port, config.token.clone())
   };
-  save(&state)?;
+  if let Err(error) = save(&state) {
+    *state.config.lock().unwrap() = previous;
+    return Err(error);
+  }
   if enabled {
     match state.server.start(port).await {
       Ok(_) => state.last_error.lock().unwrap().clear(),
       Err(e) => *state.last_error.lock().unwrap() = e,
     }
   } else {
+    // Changer le code avant l'arrêt invalide immédiatement les requêtes HTTP
+    // et ferme les WebSockets déjà ouvertes.
+    state.server.set_token(token);
     state.server.stop();
     state.last_error.lock().unwrap().clear();
   }

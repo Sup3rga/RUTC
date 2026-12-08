@@ -50,14 +50,15 @@ html { touch-action: pan-x pan-y; }
 /* Conserver les couleurs de fond à l'impression (classements des pools, etc.) */
 .print-exact { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-/* Feuilles d’affiches et de résultats : impression seule, avec une page par jour. */
+/* Feuilles d’affiches et de résultats : impression seule. Les résultats restent séparés par journée ; les affiches s’enchaînent sans saut forcé. */
 .print-sheet { display: none; }
 @media print {
   body.print-matches #root { display: none !important; }
   body.print-posters #print-sheet-posters { display: block !important; }
   body.print-results #print-sheet-results { display: block !important; }
   body.print-matches { background: white !important; }
-  body.print-matches .print-day-group { break-after: page; page-break-after: always; }
-  body.print-matches .print-day-group:last-child { break-after: auto; page-break-after: auto; }
+  body.print-results .print-day-group { break-after: page; page-break-after: always; }
+  body.print-results .print-day-group:last-child { break-after: auto; page-break-after: auto; }
+  body.print-posters .print-poster-sheet { break-after: auto; page-break-after: auto; }
   body.print-matches .print-sheet { min-height: auto !important; }
 }
