@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Checkbox } from '@heroui/react'
-import { MonitorPlay, Printer, TriangleAlert } from 'lucide-react'
+import { MonitorPlay, Printer, Smartphone, TriangleAlert } from 'lucide-react'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import type { CompetitionData } from '@/types'
 import { formatDate, currentDate } from '@/lib/dates'
@@ -10,6 +10,7 @@ import MatchCard from '@/components/matches/MatchCard'
 import { nextPaint } from '@/components/common/Snackbar'
 import { matchDisplaySettingsStore } from '@/lib/store'
 import DayResultsSheet from '@/components/matches/DayResultsSheet'
+import RemoteAccessModal from '@/components/remote/RemoteAccessModal'
 
 /** Ouvre la 2ᵉ fenêtre de présentation (ou un onglet si on est dans un navigateur). */
 async function openPresentation() {
@@ -40,6 +41,7 @@ export default function MatchesPage({ competitionData, onGo }: { competitionData
   const [selectedDay, setSelectedDay] = useState(initial)
   const [rangeEnd, setRangeEnd] = useState(initial)
   const displaySettings = matchDisplaySettingsStore.use()
+  const [isRemoteOpen, setIsRemoteOpen] = useState(false)
 
   const matchesOfDay = competitionData.matches.filter((m) => m.scheduledDay === selectedDay)
   const unscheduled = competitionData.matches.filter((m) => !m.isDone && !m.scheduledDay).length
@@ -48,12 +50,14 @@ export default function MatchesPage({ competitionData, onGo }: { competitionData
     <>
       <DayResultsSheet competitionData={competitionData} startDay={selectedDay} endDay={rangeEnd >= selectedDay ? rangeEnd : selectedDay} mode="results" />
       <DayResultsSheet competitionData={competitionData} startDay={selectedDay} endDay={rangeEnd >= selectedDay ? rangeEnd : selectedDay} mode="posters" />
+      <RemoteAccessModal isOpen={isRemoteOpen} onClose={() => setIsRemoteOpen(false)} />
       <div className="print:hidden">
       <PageTitle actions={
         <>
           <Button color="primary" startContent={<MonitorPlay size={16} />} isDisabled={unscheduled > 0 || !competitionData.matches.length} onPress={openPresentation}>
             Ouvrir l'écran de présentation
           </Button>
+          <Button startContent={<Smartphone size={16} />} variant="bordered" onPress={() => setIsRemoteOpen(true)}>Saisie mobile</Button>
           <Button startContent={<Printer size={16} />} onPress={() => printMatches('posters')}>Imprimer les affiches</Button>
           <Button startContent={<Printer size={16} />} variant="bordered" onPress={() => printMatches('results')}>Imprimer les résultats</Button>
         </>

@@ -8,11 +8,13 @@ interface Props {
   match: Match
   side: 'A' | 'B'
   disabled: boolean
+  /** Le facteur n'est modifiable que sur le bureau : il reste éditable même si un téléphone détient le verrou. */
+  factorDisabled?: boolean
   onEdit: (fn: (currentMatch: Match) => void) => void
 }
 
 /** Ligne de saisie d'un participant : 3 scores partie 1, 1 score partie 2, facteur propre à ce match. */
-export default function ScoreRow({ competitionData, match, side, disabled, onEdit }: Props) {
+export default function ScoreRow({ competitionData, match, side, disabled, factorDisabled = disabled, onEdit }: Props) {
   const isSideA = side === 'A'
   const participantId = isSideA ? match.participantAId : match.participantBId
   const part1Scores = isSideA ? match.scoresPart1A : match.scoresPart1B
@@ -33,7 +35,7 @@ export default function ScoreRow({ competitionData, match, side, disabled, onEdi
       <NumberField className="w-[4.5rem]" ariaLabel="Partie 2" value={part2Score} isDisabled={off}
         onChange={(n) => onEdit((x) => { if (isSideA) x.scorePart2A = n; else x.scorePart2B = n })} />
       <span className="text-sm text-default-500">Facteur</span>
-      <NumberField className="w-[4.5rem]" ariaLabel="Facteur (1 par défaut)" value={factor ?? 1} isDisabled={off}
+      <NumberField className="w-[4.5rem]" ariaLabel="Facteur (1 par défaut)" value={factor ?? 1} isDisabled={factorDisabled || forfeit}
         onChange={(n) => onEdit((x) => { if (isSideA) x.factorA = n ?? 1; else x.factorB = n ?? 1 })} />
       <span className="ml-auto w-16 text-right text-xl font-semibold tabular-nums">{total.toFixed(2)}</span>
     </div>

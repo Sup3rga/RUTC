@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e3a8a">
+<title>RUTC · Saisie des scores</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --text:#111827; --muted:#6b7280; --line:#d1d5db; --primary:#1d4ed8; --ok:#15803d; --warn:#b45309; --danger:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --muted:#94a3b8; --line:#334155; --primary:#60a5fa; --ok:#4ade80; --warn:#fbbf24; --danger:#f87171; } }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  [hidden] { display:none !important; }
+  .top { position:sticky; top:0; z-index:5; }
+  header { background:#1e3a8a; color:#fff; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; display:flex; align-items:center; gap:8px; }
+  header h1 { font-size:16px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header button { background:rgba(255,255,255,.15); color:#fff; border:0; border-radius:8px; padding:8px 10px; font-size:15px; min-height:38px; }
+  header button.go { background:#16a34a; font-weight:700; }
+  .dot { font-size:18px; line-height:1; } .dot.live { color:#4ade80; } .dot.off { color:#f87171; }
+  .tabs { display:flex; background:var(--bg); border-bottom:1px solid var(--line); }
+  .tabs button { flex:1; padding:14px 8px; font-size:16px; font-weight:600; border:0; background:transparent; color:var(--muted); border-bottom:3px solid transparent; }
+  .tabs button.active { color:var(--primary); border-bottom-color:var(--primary); }
+  main { padding:12px 12px 130px; max-width:720px; margin:0 auto; }
+  .banner { background:#fef3c7; color:#78350f; border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:14px; }
+  .banner.err { background:#fee2e2; color:#7f1d1d; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:18px 4px 8px; }
+  .card { background:var(--card); border-radius:14px; padding:14px; margin-bottom:10px; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .match { display:block; width:100%; text-align:left; border:0; color:inherit; font:inherit; }
+  .meta { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; gap:8px; }
+  .match .names { font-weight:600; margin-top:6px; font-size:16px; }
+  .match .score { color:var(--muted); font-size:14px; margin-top:2px; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:999px; background:var(--bg); color:var(--muted); }
+  .tag.ok { color:var(--ok); }
+  .clock { text-align:center; font-size:64px; font-weight:700; font-variant-numeric: tabular-nums; letter-spacing:.02em; line-height:1.1; }
+  .clock.run { color:var(--primary); } .clock.end { color:var(--danger); }
+  .clabel { text-align:center; font-size:13px; color:var(--muted); margin-top:4px; }
+  .side { margin-top:14px; }
+  .side .who { display:flex; justify-content:space-between; align-items:baseline; font-weight:700; font-size:17px; gap:8px; }
+  .side .total { font-size:26px; font-variant-numeric: tabular-nums; }
+  .grid { display:grid; grid-template-columns: repeat(3,1fr); gap:8px; margin-top:8px; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:8px; }
+  label { font-size:12px; color:var(--muted); display:block; }
+  input { width:100%; font-size:22px; padding:12px 6px; text-align:center; border:2px solid var(--line); border-radius:10px; background:var(--bg); color:var(--text); font-variant-numeric: tabular-nums; }
+  input:focus { outline:none; border-color:var(--primary); }
+  input:disabled { opacity:.5; }
+  input.pending { border-color:var(--warn); }
+  .forfeit { color:var(--danger); font-size:13px; font-weight:600; }
+  .empty { text-align:center; color:var(--muted); padding:40px 10px; }
+  /* bouton flottant du minuteur */
+  #fab { position:fixed; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:6; min-width:72px; height:72px; padding:0 20px; border:0; border-radius:36px; color:#fff; font-size:16px; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; gap:8px; background:var(--primary); }
+  #fab .ic { font-size:26px; line-height:1; }
+  #fab.pause { background:#b45309; } #fab.stop { background:#dc2626; animation:pulse 0.8s infinite alternate; } #fab.again { background:#475569; }
+  @keyframes pulse { from { transform:scale(1); } to { transform:scale(1.08); } }
+</style>
+</head>
+<body>
+<div class="top">
+<header>
+  <button id="back" hidden>←</button>
+  <h1 id="title">Saisie des scores</h1>
+  <button id="snd" hidden aria-label="Son sur ce téléphone">🔔</button>
+  <span id="dot" class="dot off" title="Connexion">●</span>
+  <button id="validate" class="go" hidden>Valider</button>
+</header>
+<nav class="tabs" id="tabs" hidden>
+  <button data-tab="1" class="active">Partie 1</button>
+  <button data-tab="2">Partie 2</button>
+</nav>
+</div>
+<main id="app"></main>
+<button id="fab" hidden><span class="ic">▶</span><span class="tx">Lancer</span></button>
+
+<script>
+(() => {
+  'use strict';
+  const token = new URLSearchParams(location.search).get('t') || '';
+  const $ = (id) => document.getElementById(id);
+  const app = $('app'), dot = $('dot'), backBtn = $('back'), titleEl = $('title'), tabsEl = $('tabs'), fab = $('fab'), validateBtn = $('validate'), sndBtn = $('snd');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const fmt = (n) => (n ?? 0).toFixed(2);
+  const clock = (sec) => { const s = Math.max(0, Math.ceil(sec)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+
+  let state = null;            // dernier instantané reçu
+  let openMatchId = null;      // match affiché en détail
+  let tab = 1;                 // onglet : 1 = partie 1, 2 = partie 2
+  let banner = '';
+  let ws = null, wsOpen = false, retry = 0, pollTimer = null;
+  const matchById = (id) => state && state.matches.find((m) => m.id === id);
+
+  /* ------------------------- envoi des commandes ------------------------- */
+  // Une commande en attente (clé = champ) est renvoyée jusqu'à réussite, ou remplacée par une plus récente.
+  const pending = new Map();
+  const unconfirmed = new Map();   // champ -> { value, at } : envoyé, pas encore revu dans un instantané
+  let flushing = false;
+  function queue(key, cmd) { pending.set(key, cmd); flush(); }
+
+  async function flush() {
+    if (flushing) return;
+    flushing = true;
+    while (pending.size) {
+      const [key, cmd] = pending.entries().next().value;
+      try {
+        const res = await fetch('/api/command?t=' + encodeURIComponent(token), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) });
+        if (res.status === 401) { banner = 'Code d’accès invalide ou révoqué. Rescannez le QR code.'; pending.clear(); render(); break; }
+        if (res.status === 503) throw new Error('bureau indisponible');
+        if (!res.ok) { pending.delete(key); continue; }
+        if (pending.get(key) === cmd) pending.delete(key);
+      } catch (e) {
+        setLive(false);
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    flushing = false;
+    if (state && openMatchId) updateDetail();
+  }
+
+  /* ------------------------- connexion temps réel ------------------------- */
+  function setLive(live) { dot.className = 'dot ' + (live ? 'live' : 'off'); dot.title = live ? 'En direct' : 'Hors ligne'; }
+
+  function receive(text) {
+    let parsed; try { parsed = JSON.parse(text); } catch { return; }
+    const now = performance.now();
+    parsed.matches.forEach((m) => { m.recvAt = now; });
+    state = parsed; banner = '';
+    render();
+  }
+
+  function connect() {
+    if (!token) { banner = 'Lien incomplet : scannez le QR code affiché sur l’ordinateur.'; render(); return; }
+    clearTimeout(pollTimer);
+    try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?t=' + encodeURIComponent(token)); }
+    catch { return schedule(); }
+    ws.onopen = () => { wsOpen = true; retry = 0; setLive(true); };
+    ws.onmessage = (e) => receive(e.data);
+    ws.onclose = () => { wsOpen = false; setLive(false); schedule(); };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+  function schedule() { retry++; poll(); pollTimer = setTimeout(connect, Math.min(1000 * retry, 8000)); }
+  async function poll() {
+    try {
+      const res = await fetch('/api/state?t=' + encodeURIComponent(token), { cache: 'no-store' });
+      if (res.status === 401) { banner = 'Code d’accès invalide ou révoqué. Rescannez le QR code.'; render(); return; }
+      if (res.status === 503) { banner = 'L’application de bureau n’est pas prête.'; render(); return; }
+      if (res.ok) receive(await res.text());
+    } catch { /* hors ligne */ }
+  }
+  setInterval(() => { if (wsOpen) { try { ws.send('ping'); } catch {} } }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !wsOpen) { clearTimeout(pollTimer); connect(); poll(); } });
+
+  /* ------------------------- minuteur (état dérivé de l'instantané) ------------------------- */
+  // m.timer = { part, running, left } mesuré à m.recvAt ; le téléphone prolonge le décompte lui-même.
+  const timerOf = (m, part) => (m && m.timer && m.timer.part === part ? m.timer : null);
+  const leftOf = (m, t) => (t.running ? t.left - (performance.now() - m.recvAt) / 1000 : t.left);
+  const duration = (m, part) => (part === 1 ? m.part1 : m.part2);
+  const setLocalTimer = (m, t) => { m.timer = t; m.recvAt = performance.now(); };
+
+  /* ------------------------- sons du téléphone ------------------------- */
+  let soundOn = store.get('rutc.mobileSound') !== '0';
+  let actx = null, endLoop = null, endStop = null, lastTick = null;
+  const watch = {};            // par match : { armed, stopped, until }
+  function audio() {
+    try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {}
+    return actx;
+  }
+  function beep(freq, dur, type, vol) {
+    const c = soundOn && audio(); if (!c) return;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + dur);
+  }
+  function stopEnd() { clearInterval(endLoop); clearTimeout(endStop); endLoop = endStop = null; }
+  function startEnd() { stopEnd(); beep(220, 0.5, 'square', 0.5); endLoop = setInterval(() => beep(220, 0.5, 'square', 0.5), 700); endStop = setTimeout(stopEnd, 5000); }
+  function showSound() { sndBtn.textContent = soundOn ? '🔔' : '🔕'; }
+  sndBtn.addEventListener('click', () => { soundOn = !soundOn; store.set('rutc.mobileSound', soundOn ? '1' : '0'); if (!soundOn) stopEnd(); else audio(); showSound(); });
+  showSound();
+  document.addEventListener('pointerdown', () => audio(), { once: true });
+
+  /* Tous les 200 ms : affichage du décompte, bips des 10 dernières secondes, sonnerie de fin. */
+  setInterval(() => {
+    const m = matchById(openMatchId); if (!m) return;
+    const w = watch[m.id] || (watch[m.id] = { armed: false, stopped: false, until: 0 });
+    const t = m.timer;
+    if (t && t.running) {
+      const left = leftOf(m, t);
+      if (left > 0) {
+        w.armed = true; w.stopped = false;
+        const sec = Math.ceil(left);
+        if (sec <= 10 && lastTick !== m.id + ':' + sec) { lastTick = m.id + ':' + sec; beep(880, 0.15, 'sine', 0.4); }
+      } else if (w.armed) {          // fin observée en direct : sonnerie 5 s
+        w.armed = false; w.until = Date.now() + 5000; startEnd();
+      }
+    } else { w.armed = false; }
+    updateClock(m);
+  }, 200);
+
+  /* ------------------------- affichage : liste ------------------------- */
+  function render() {
+    const inDetail = !!(openMatchId && matchById(openMatchId));
+    if (!inDetail) { openMatchId = null; builtFor = null; stopEnd(); }
+    backBtn.hidden = !inDetail; tabsEl.hidden = !inDetail; validateBtn.hidden = !inDetail; sndBtn.hidden = !inDetail; fab.hidden = !inDetail;
+    titleEl.textContent = inDetail ? 'Saisie du match' : (state && state.competitionName) || 'Saisie des scores';
+    if (inDetail) return openDetail();
+    renderList();
+  }
+
+  function renderList() {
+    const b = banner ? `<div class="banner err">${esc(banner)}</div>` : '';
+    if (!state) { app.innerHTML = b + '<div class="empty">En attente des données…</div>'; return; }
+    const todo = state.matches.filter((m) => !m.done), done = state.matches.filter((m) => m.done);
+    const row = (m) => `<button class="card match" data-id="${esc(m.id)}">
+        <div class="meta"><span>${esc(m.time)} · ${esc(m.title)}</span><span class="tag ${m.done ? 'ok' : ''}">${m.done ? 'Terminé' : (m.day < state.today ? 'En retard' : 'À jouer')}</span></div>
+        <div class="names">${esc(m.a.name)} <span style="color:var(--muted)">vs</span> ${esc(m.b.name)}</div>
+        ${(m.done || m.a.total || m.b.total) ? `<div class="score">${fmt(m.a.total)} – ${fmt(m.b.total)}</div>` : ''}
+      </button>`;
+    app.innerHTML = b
+      + (todo.length ? '<h2>À jouer</h2>' + todo.map(row).join('') : '<div class="empty">Aucun match à jouer pour le moment.</div>')
+      + (done.length ? '<h2>Terminés aujourd’hui</h2>' + done.map(row).join('') : '');
+  }
+
+  app.addEventListener('click', (e) => {
+    const card = e.target.closest('.match');
+    if (!card) return;
+    openMatchId = card.dataset.id;
+    const m = matchById(openMatchId);
+    tab = m && m.timer && m.timer.part === 2 ? 2 : 1;   // ouvre l'onglet de la partie en cours
+    render(); window.scrollTo(0, 0);
+  });
+  backBtn.addEventListener('click', () => { openMatchId = null; render(); });
+
+  /* ------------------------- affichage : détail d'un match ------------------------- */
+  // Le DOM est créé une seule fois par match puis seulement mis à jour : le clavier ne se ferme jamais.
+  let builtFor = null;
+  const inp = (attrs, label) => `<div><label>${label}</label><input inputmode="decimal" autocomplete="off" ${attrs}></div>`;
+  const sideHead = (s) => `<div class="who"><span data-f="name"></span><span class="total" data-f="total">0.00</span></div><div class="forfeit" data-f="forfeit" hidden>Forfait</div>`;
+
+  function openDetail() {
+    if (builtFor !== openMatchId || !app.querySelector('.side')) {
+      app.innerHTML = `<div id="ban"></div><div class="meta" id="meta"></div>
+        <div class="card"><div class="clock" id="clock">00:00</div><div class="clabel" id="clabel"></div></div>
+        <div class="card" data-panel="1">${['A', 'B'].map((s) => `<div class="side" data-side="${s}">${sideHead(s)}
+          <div class="grid">${[0, 1, 2].map((i) => inp(`data-field="p1" data-index="${i}"`, 'Score ' + (i + 1))).join('')}</div></div>`).join('')}</div>
+        <div class="card" data-panel="2">${['A', 'B'].map((s) => `<div class="side" data-side="${s}">${sideHead(s)}
+          <div class="grid2">${inp('data-field="p2"', 'Score partie 2')}${inp('data-field="factor"', 'Facteur')}</div></div>`).join('')}</div>`;
+      builtFor = openMatchId;
+    }
+    updateDetail();
+  }
+
+  const keyOf = (input) => `${openMatchId}|${input.closest('.side').dataset.side}|${input.dataset.field}|${input.dataset.index ?? ''}`;
+  const num = (input) => { const raw = input.value.trim().replace(',', '.'); return raw === '' ? null : Number(raw); };
+
+  function updateDetail() {
+    const m = matchById(openMatchId);
+    if (!m || !app.querySelector('.side')) return;
+    $('ban').innerHTML = banner ? `<div class="banner err">${esc(banner)}</div>` : '';
+    $('meta').textContent = `${m.time} · ${m.title}` + (m.done ? ' · TERMINÉ' : '');
+    for (const panel of app.querySelectorAll('[data-panel]')) panel.hidden = Number(panel.dataset.panel) !== tab;
+    for (const sideEl of app.querySelectorAll('.side')) {
+      const s = m[sideEl.dataset.side.toLowerCase()];
+      sideEl.querySelector('[data-f=name]').textContent = s.name;
+      sideEl.querySelector('[data-f=total]').textContent = fmt(s.total);
+      sideEl.querySelector('[data-f=forfeit]').hidden = !s.forfeit;
+      for (const input of sideEl.querySelectorAll('input')) {
+        const value = input.dataset.field === 'p1' ? s.p1[Number(input.dataset.index)] : (input.dataset.field === 'p2' ? s.p2 : s.factor);
+        input.disabled = !m.playable || s.forfeit;
+        const key = keyOf(input), sentValue = unconfirmed.get(key);
+        input.classList.toggle('pending', pending.has(key));
+        // Valeur envoyée mais pas encore confirmée par le bureau : on la garde (4 s max) pour éviter un clignotement.
+        if (sentValue && (sentValue.value === value || Date.now() - sentValue.at > 4000)) unconfirmed.delete(key);
+        // On n'écrase jamais une saisie en cours, en attente d'envoi ou non confirmée.
+        if (document.activeElement === input || pending.has(key) || unconfirmed.has(key)) continue;
+        input.value = value == null ? '' : String(value);
+      }
+    }
+    validateBtn.disabled = !m.playable;
+    updateTabs(); updateClock(m);
+  }
+
+  // Pastille « ✓ » sur un onglet quand les deux participants ont leurs données de cette partie.
+  function filled(part) {
+    const sides = [...app.querySelectorAll(`[data-panel="${part}"] .side`)];
+    const m = matchById(openMatchId);
+    return sides.every((el) => {
+      const s = m[el.dataset.side.toLowerCase()];
+      if (s.forfeit) return true;
+      const inputs = [...el.querySelectorAll('input')];
+      return part === 1 ? inputs.some((i) => num(i) !== null) : num(el.querySelector('[data-field=p2]')) !== null;
+    });
+  }
+  function updateTabs() {
+    if (!matchById(openMatchId)) return;
+    for (const b of tabsEl.querySelectorAll('button')) {
+      const p = Number(b.dataset.tab);
+      b.classList.toggle('active', p === tab);
+      b.textContent = 'Partie ' + p + (filled(p) ? ' ✓' : '');
+    }
+  }
+  tabsEl.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { tab = Number(b.dataset.tab); updateDetail(); } });
+
+  /* --- minuteur affiché + bouton flottant --- */
+  function fabState(m) {
+    const t = timerOf(m, tab);
+    if (!t) return 'start';
+    const left = leftOf(m, t);
+    if (t.running && left > 0) return 'pause';
+    if (t.running) { const w = watch[m.id]; return w && !w.stopped && Date.now() < w.until ? 'stop' : 'again'; }
+    if (left <= 0) return 'again';
+    return left >= duration(m, tab) - 0.05 ? 'start' : 'resume';
+  }
+  const FAB = { start: ['▶', 'Lancer', ''], resume: ['▶', 'Reprendre', ''], pause: ['⏸', 'Pause', 'pause'], stop: ['⏹', 'Stop', 'stop'], again: ['↻', 'Relancer', 'again'] };
+
+  function updateClock(m) {
+    if (!m) return;
+    const t = timerOf(m, tab);
+    const left = t ? leftOf(m, t) : duration(m, tab);
+    const el = $('clock'); if (!el) return;
+    el.textContent = clock(left);
+    el.className = 'clock' + (t && t.running ? (left > 0 ? ' run' : ' end') : '');
+    $('clabel').textContent = 'Partie ' + tab + ' · ' + clock(duration(m, tab)) + (t && t.running && left <= 0 ? ' · temps écoulé' : (t && !t.running && left > 0 && left < duration(m, tab) - 0.05 ? ' · en pause' : ''));
+    const st = fabState(m);
+    fab.hidden = !m.playable;
+    fab.className = FAB[st][2]; fab.dataset.state = st;
+    fab.querySelector('.ic').textContent = FAB[st][0]; fab.querySelector('.tx').textContent = FAB[st][1];
+  }
+
+  fab.addEventListener('click', () => {
+    const m = matchById(openMatchId); if (!m || !m.playable) return;
+    audio();
+    const st = fab.dataset.state, id = m.id, base = { competitionId: state.competitionId, matchId: id, type: 'timer' };
+    const send = (action, extra) => queue('timer|' + id + '|' + (++seq), Object.assign({ action }, base, extra));   // clé unique : toutes les actions partent, dans l'ordre
+    const w = watch[id] || (watch[id] = { armed: false, stopped: false, until: 0 });
+    if (st === 'stop') {
+      stopEnd(); w.stopped = true; send('stopSound');
+    } else if (st === 'pause') {
+      const t = m.timer; setLocalTimer(m, { part: t.part, running: false, left: Math.max(0, leftOf(m, t)) }); send('pause');
+    } else if (st === 'resume') {
+      const t = m.timer; setLocalTimer(m, { part: t.part, running: true, left: t.left }); send('resume');
+    } else {
+      const other = m.timer && m.timer.part !== tab && (m.timer.running || m.timer.left < duration(m, m.timer.part) - 0.05);
+      if (st === 'again' && !confirm('Relancer la partie ' + tab + ' depuis le début ?')) return;
+      if (other && !confirm('Le minuteur de la partie ' + m.timer.part + ' sera remplacé. Continuer ?')) return;
+      stopEnd(); w.stopped = true; lastTick = null;
+      setLocalTimer(m, { part: tab, running: true, left: duration(m, tab) });
+      send('start', { part: tab });
+    }
+    updateClock(m);
+  });
+
+  /* --- saisie : envoi après 350 ms sans frappe, ou immédiatement en quittant le champ --- */
+  let seq = 0;
+  const timers = new Map();
+  function send(input) {
+    const value = num(input);
+    if (value !== null && (!isFinite(value) || value < 0)) { input.style.borderColor = 'var(--danger)'; return; }
+    input.style.borderColor = '';
+    queue(keyOf(input), { type: 'setScore', competitionId: state.competitionId, matchId: openMatchId, side: input.closest('.side').dataset.side,
+      field: input.dataset.field, index: input.dataset.index === undefined ? undefined : Number(input.dataset.index), value });
+    unconfirmed.set(keyOf(input), { value, at: Date.now() });
+    input.classList.add('pending');
+  }
+  app.addEventListener('input', (e) => {
+    const input = e.target; if (input.tagName !== 'INPUT') return;
+    const key = keyOf(input); clearTimeout(timers.get(key));
+    timers.set(key, setTimeout(() => send(input), 350));
+    updateTabs();
+  });
+  app.addEventListener('change', (e) => { const input = e.target; if (input.tagName === 'INPUT') { clearTimeout(timers.get(keyOf(input))); send(input); } });
+
+  /* --- validation (barre du haut) : alerte si des données manquent --- */
+  validateBtn.addEventListener('click', () => {
+    const m = matchById(openMatchId); if (!m || !m.playable) return;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // envoie la dernière saisie
+    const missing = [];
+    for (const el of app.querySelectorAll('[data-panel="1"] .side')) {
+      const s = m[el.dataset.side.toLowerCase()]; if (s.forfeit) continue;
+      if (![...el.querySelectorAll('input')].some((i) => num(i) !== null)) missing.push(`${s.name} : aucun score en partie 1`);
+    }
+    for (const el of app.querySelectorAll('[data-panel="2"] .side')) {
+      const s = m[el.dataset.side.toLowerCase()]; if (s.forfeit) continue;
+      if (num(el.querySelector('[data-field=p2]')) === null) missing.push(`${s.name} : pas de score en partie 2`);
+    }
+    const text = missing.length
+      ? `Données incomplètes :\n• ${missing.join('\n• ')}\n\nValider quand même ce match ?`
+      : `Valider ce match ?\n${m.a.name} ${fmt(m.a.total)} – ${fmt(m.b.total)} ${m.b.name}\n\nCette action est définitive depuis le téléphone.`;
+    if (!confirm(text)) return;
+    queue('validate|' + m.id, { type: 'validate', competitionId: state.competitionId, matchId: m.id });   // passe après les saisies en attente
+  });
+
+  connect();
+  render();
+})();
+</script>
+</body>
+</html>

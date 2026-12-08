@@ -11,6 +11,7 @@ npm run tauri build    # installateur
 ```
 Prérequis : Node 18+, Rust, et sous Linux `libwebkit2gtk-4.1-dev` (voir https://v2.tauri.app/start/prerequisites/).
 Connexion : admin / admin (bouton « Mot de passe » pour changer).
+Saisie mobile : onglet Matchs → « Saisie mobile » → activer, puis scanner le QR code avec le téléphone (même Wi-Fi) — voir `ROADMAP.md` §6c.
 Import Excel : colonnes `code, nom, prenom, section, classe, label, level`.
 
 ## Où modifier quoi

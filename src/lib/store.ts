@@ -118,6 +118,9 @@ function persistChanges(): Promise<void> {
 export const competitionStore = {
   get: () => cache,
 
+  /** Écoute les changements hors React (ex. : diffusion vers les téléphones). Retourne la fonction de désabonnement. */
+  subscribe: (callback: () => void) => { listeners.add(callback); return () => { listeners.delete(callback) } },
+
   use: (): AppState => {
     useEffect(() => { void ensureLoaded() }, [])
     return useSyncExternalStore(
@@ -183,6 +186,8 @@ export function createSessionStore<T extends object>(key: string, init: T) {
 
   return {
     get: () => value,
+    /** Écoute les changements hors React. Retourne la fonction de désabonnement. */
+    subscribe: (callback: () => void) => { subs.add(callback); return () => { subs.delete(callback) } },
     use: () =>
       useSyncExternalStore(
         (f) => { subs.add(f); return () => subs.delete(f) },

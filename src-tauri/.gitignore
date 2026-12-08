@@ -1,3 +1,5 @@
 /target
 rutc.db
 rutc.db-*
+remote-server/target
+remote-server/Cargo.lock
