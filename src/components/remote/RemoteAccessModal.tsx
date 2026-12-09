@@ -68,10 +68,10 @@ export default function RemoteAccessModal({ isOpen, onClose }: { isOpen: boolean
   )
 
   const linkContent = (item: RemoteLink | undefined, type: 'permanent' | 'temporary') => item && (
-    <div className="grid items-center gap-4 sm:grid-cols-[180px_1fr]">
-      <div className="h-[180px] w-[180px] overflow-hidden rounded-lg border border-default-200 bg-white" dangerouslySetInnerHTML={{ __html: item.qr }} />
-      <div className="grid gap-2">
-        <p className="text-sm">Scannez le QR code ou ouvrez ce lien :</p>
+    <div className="flex items-center gap-4 sm:grid-cols-[180px_1fr]">
+      <div className="h-[230px] w-[230px] flex-4 overflow-hidden rounded-lg border border-default-200 bg-white" dangerouslySetInnerHTML={{ __html: item.qr }} />
+      <div className="grid gap-2 flex-6">
+        <p className="text-sm">Scannez le QR code ou ouvrez ce lien... :</p>
         <code className="break-all rounded-lg bg-default-100 p-2 text-xs">{item.url}</code>
         <div><Button size="sm" startContent={<Copy size={14} />} onPress={() => copy(type, item)}>{copied === type ? 'Copié' : `Copier le lien ${type === 'permanent' ? 'permanent' : 'temporaire'}`}</Button></div>
         {item.kind === 'local' && <small className="text-default-500">Le téléphone doit être sur le même réseau Wi-Fi. La stabilité du favori dépend de l’adresse IP de cet ordinateur.</small>}
