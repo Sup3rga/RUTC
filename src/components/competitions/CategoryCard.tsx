@@ -30,13 +30,14 @@ export default function CategoryCard({ competitionData, category }: Props) {
       </CardHeader>
       <CardBody className="gap-3 px-5 pb-5">
         {competitionData.competition.sections.map((section) => {
-          const rule = category.rules[section.id] || { isActive: false, minScore: 0, maxScore: 100, part1DurationSeconds: 180, part2DurationSeconds: 120 }
+          const rule = category.rules[section.id] || { isActive: false, minScore: 0, maxScore: 100, part1DurationSeconds: 180, part2DurationSeconds: 120, part1SessionSeconds: 0 }
           return (
-            <div key={section.id} className="grid grid-cols-2 items-center gap-3 md:grid-cols-[180px_repeat(4,1fr)]">
+            <div key={section.id} className="grid grid-cols-2 items-center gap-3 md:grid-cols-[180px_repeat(5,1fr)]">
               <Switch size="sm" isSelected={rule.isActive} isDisabled={competitionData.isStarted} onValueChange={(isActive) => setRule(section.id, { isActive }, true)}>{section.name}</Switch>
               <NumberField label="Score min" value={rule.minScore} isDisabled={!rule.isActive || competitionData.isStarted} onChange={(n) => setRule(section.id, { minScore: n ?? 0 }, true)} />
               <NumberField label="Score max" value={rule.maxScore} isDisabled={!rule.isActive || competitionData.isStarted} onChange={(n) => setRule(section.id, { maxScore: n ?? 0 }, true)} />
               <NumberField label="Durée partie 1 (s)" step={1} value={rule.part1DurationSeconds} isDisabled={!rule.isActive} onChange={(n) => setRule(section.id, { part1DurationSeconds: n ?? 0 }, false)} />
+              <NumberField label="Séance partie 1 (s, 0 = libre)" step={1} min={0} value={rule.part1SessionSeconds ?? 0} isDisabled={!rule.isActive} onChange={(n) => setRule(section.id, { part1SessionSeconds: n ?? 0 }, false)} />
               <NumberField label="Durée partie 2 (s)" step={1} value={rule.part2DurationSeconds} isDisabled={!rule.isActive} onChange={(n) => setRule(section.id, { part2DurationSeconds: n ?? 0 }, false)} />
             </div>
           )

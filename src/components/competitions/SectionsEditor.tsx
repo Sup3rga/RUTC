@@ -23,7 +23,7 @@ export default function SectionsEditor({ competitionData }: { competitionData: C
     updateActiveCompetition((data) => {
       data.competition.sections.push({ id: 's2', name: 'Section 2', classes: [] })
       // La même catégorie est distribuée à la nouvelle section (réglages par défaut).
-      data.competition.categories.forEach((c) => { c.rules.s2 = { isActive: true, minScore: 0, maxScore: 100, part1DurationSeconds: 180, part2DurationSeconds: 120 } })
+      data.competition.categories.forEach((c) => { c.rules.s2 = { isActive: true, minScore: 0, maxScore: 100, part1DurationSeconds: 180, part2DurationSeconds: 120, part1SessionSeconds: 30 } })
       resetCompetition(data)
     })
 

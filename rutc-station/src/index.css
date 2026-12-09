@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@plugin "./hero.ts";
+@source "../node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}";
+@custom-variant dark (&:is(.dark *));
+
+/* Mêmes couleurs et même police que RUTC Manager. */
+@theme {
+  --font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-navy: #141c3a;
+  --color-sand: #f9e3a5;
+  --color-sky: #b4cde8;
+  --color-gold: #c8981a;
+}
+
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+body { @apply bg-background text-foreground antialiased; }

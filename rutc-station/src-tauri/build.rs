@@ -2,7 +2,7 @@
 fn main() {
   tauri_build::try_build(
     tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
-      "config", "set_server", "participants", "select", "deselect", "status", "check", "report_result",
+      "config", "set_server", "participants", "seat", "leave", "set_view", "status", "check", "report_result",
     ])),
   )
   .unwrap();

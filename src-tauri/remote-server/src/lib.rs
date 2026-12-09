@@ -12,7 +12,7 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         Query, State,
     },
-    http::{header, HeaderMap, StatusCode, Uri},
+    http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
@@ -131,6 +131,14 @@ fn same_token(a: &str, b: &str) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// Code d'accès des postes participants (application RUTC Station). Fixe, connu uniquement de l'application bureau et de RUTC Station :
+/// il n'apparaît dans aucun lien affiché (les liens de saisie mobile utilisent d'autres codes) et il ne donne droit qu'aux commandes « station… ».
+/// À garder identique à STATION_TOKEN dans rutc-station/src-tauri/src/main.rs.
+pub const STATION_TOKEN: &str = "e52bcda20dce7abfcb7ae3123514bf3c";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role { Mobile, Station }
+
 #[derive(Deserialize)]
 struct TokenQuery {
     t: Option<String>,
@@ -144,6 +152,13 @@ impl Shared {
         if !self.permanent_enabled.load(Ordering::Acquire) { return false; }
         let permanent = self.permanent_token.read().unwrap();
         !permanent.is_empty() && same_token(candidate, &permanent)
+    }
+
+    /// Qui est derrière ce code ? Le code station est toujours accepté ; les codes mobiles suivent les règles de authorized.
+    fn role(&self, query: &TokenQuery) -> Option<Role> {
+        let candidate = query.t.as_deref()?;
+        if same_token(candidate, STATION_TOKEN) { return Some(Role::Station); }
+        if self.authorized(query) { Some(Role::Mobile) } else { None }
     }
 
     fn is_permanent_token(&self, candidate: &str) -> bool {
@@ -296,24 +311,40 @@ async fn static_file(State(shared): State<Arc<Shared>>, uri: Uri) -> Response {
 }
 
 async fn state(State(shared): State<Arc<Shared>>, Query(q): Query<TokenQuery>) -> Response {
-    if !shared.authorized(&q) {
+    if shared.role(&q).is_none() {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     match shared.snapshot.read().unwrap().clone() {
-        Some(json) => ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], json).into_response(),
+        Some(json) => {
+            // `x-server-time` : heure du bureau (ms depuis 1970) au moment de la réponse. Les postes en déduisent le décalage
+            // d'horloge pour lire les heures absolues (`endAt`, `prepAt`) du minuteur sans qu'elles soient périmées.
+            let mut headers = HeaderMap::new();
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            if let Ok(value) = HeaderValue::from_str(&now_ms.to_string()) {
+                headers.insert(HeaderName::from_static("x-server-time"), value);
+            }
+            (headers, json).into_response()
+        }
         None => (StatusCode::SERVICE_UNAVAILABLE, "L'application bureau n'a pas encore publié de données").into_response(),
     }
 }
 
 async fn command(State(shared): State<Arc<Shared>>, Query(q): Query<TokenQuery>, _headers: HeaderMap, Json(body): Json<Value>) -> Response {
-    if !shared.authorized(&q) {
+    let Some(role) = shared.role(&q) else {
         return StatusCode::UNAUTHORIZED.into_response();
-    }
+    };
     if shared.snapshot.read().unwrap().is_none() {
         return (StatusCode::SERVICE_UNAVAILABLE, "Application bureau indisponible").into_response();
     }
     if !body.get("type").map(Value::is_string).unwrap_or(false) {
         return (StatusCode::BAD_REQUEST, "Commande invalide").into_response();
+    }
+    // Cloisonnement : le code station ne passe que les commandes « station… », les codes mobiles jamais.
+    let is_station_command = body.get("type").and_then(Value::as_str).map(|t| t.starts_with("station")).unwrap_or(false);
+    if (role == Role::Station) != is_station_command {
+        return StatusCode::FORBIDDEN.into_response();
     }
     (shared.on_command)(body);
     StatusCode::ACCEPTED.into_response()
@@ -408,6 +439,7 @@ mod tests {
         server.publish(&json!({"matches": []}));
         let ok = http(port, "GET /api/state?t=temporary HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
         assert!(ok.contains("200 OK") && ok.contains("\"matches\""));
+        assert!(ok.to_lowercase().contains("x-server-time:"));
 
         // commande valide / invalide / non autorisée
         let body = r#"{"type":"setScore","value":3}"#;
@@ -435,5 +467,6 @@ mod tests {
         assert_eq!(generate_token().len(), 32);
         assert!(qr_svg("http://192.168.1.10:8787/?t=abc").starts_with("<?xml") || qr_svg("x").contains("<svg"));
         assert!(same_token("abc", "abc") && !same_token("abc", "abd") && !same_token("abc", "ab"));
+        assert_eq!(STATION_TOKEN.len(), 32);
     }
 }

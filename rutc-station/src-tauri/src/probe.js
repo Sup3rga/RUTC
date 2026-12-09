@@ -7,8 +7,8 @@
 
     var last = ''; // empreinte du dernier résultat envoyé (évite d'envoyer deux fois le même test)
 
-    function send(wpm, error) {
-      try { window.__TAURI_INTERNALS__.invoke('report_result', { wpm: wpm, error: error }); } catch (e) { /* IPC indisponible */ }
+    function send(wpm, error, mode, seconds) {
+      try { window.__TAURI_INTERNALS__.invoke('report_result', { wpm: wpm, error: error, mode: mode || null, seconds: seconds == null ? null : seconds }); } catch (e) { /* IPC indisponible */ }
     }
     function visibleResult() {
       var r = document.querySelector('#result');
@@ -40,11 +40,23 @@
       var wpm = parseFloat(value.getAttribute('aria-label') || value.textContent || '');
       if (!isFinite(wpm)) return send(null, 'Valeur du WPM illisible.');
 
+      // Type de test : « time 15 english » → mode « time », durée 15 s (le contrôle de durée est fait côté poste ET côté bureau).
+      var mode = null, seconds = null;
+      for (var j = 0; j < stats.length; j++) {
+        var h = stats[j].firstElementChild;
+        if (((h ? h.textContent : '') || '').trim().toLowerCase() === 'test type') {
+          var v = stats[j].querySelector('[data-ui-element="resultStatValue"]');
+          var m = /^\s*(\w+)\s*(\d+)?/.exec((v && (v.innerText || v.textContent)) || '');
+          if (m) { mode = m[1].toLowerCase(); seconds = m[2] ? parseInt(m[2], 10) : null; }
+          break;
+        }
+      }
+
       var all = r.querySelectorAll('[data-ui-element="resultStatValue"]');
       var fp = Array.prototype.map.call(all, function (x) { return (x.getAttribute('aria-label') || '') + '|' + x.textContent; }).join('~');
       if (fp === last) return send(null, 'Ce résultat a déjà été envoyé. Refaites un test.');
       last = fp;
-      send(wpm, null);
+      send(wpm, null, mode, seconds);
     };
   } catch (e) { /* ne jamais gêner la page */ }
 })();

@@ -1,5 +1,6 @@
 import { Button, Card, CardBody, Chip } from '@heroui/react'
 import { Lock, RotateCcw, Smartphone } from 'lucide-react'
+import SeatStatus from '@/components/matches/SeatStatus'
 import type { CompetitionData, Match } from '@/types'
 import { liveMatchStore, updateActiveCompetition } from '@/lib/store'
 import { forceReleaseLock, useRemoteLock } from '@/lib/remoteLocks'
@@ -92,6 +93,7 @@ export default function MatchCard({ competitionData, match }: { competitionData:
         {!match.isDone && <label className="flex items-center gap-2 text-sm text-default-600">Heure prévue <input type="time" value={match.scheduledTime || '11:40'} onChange={(e) => updateActiveCompetition((data) => { const target = data.matches.find((k) => k.id === match.id); if (target) target.scheduledTime = e.target.value || '11:40' })} className="rounded-lg border border-default-300 bg-content1 px-3 py-1.5 text-foreground" /></label>}
         <ScoreRow competitionData={competitionData} match={match} side="A" disabled={disabled} factorDisabled={locked || match.isDone} onEdit={edit} />
         <ScoreRow competitionData={competitionData} match={match} side="B" disabled={disabled} factorDisabled={locked || match.isDone} onEdit={edit} />
+        {!match.isDone && <SeatStatus matchId={match.id} />}
         <div className="flex flex-wrap items-center gap-3">
           <TimerControls matchId={match.id} part1DurationSeconds={rule?.part1DurationSeconds ?? 180} part2DurationSeconds={rule?.part2DurationSeconds ?? 120} disabled={disabled} />
           {!match.isDone && <Button color="primary" isDisabled={disabled} onPress={validate}>Valider le match</Button>}

@@ -2,6 +2,7 @@ import { Button } from '@heroui/react'
 import { MonitorPlay, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { liveMatchStore } from '@/lib/store'
 import { useTick } from '@/hooks/useTick'
+import { startMatchTimer } from '@/lib/matchTimer'
 
 const formatTime = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 
@@ -24,13 +25,14 @@ export default function TimerControls({ matchId, part1DurationSeconds, part2Dura
   return (
     <div className="flex flex-wrap items-center gap-2">
       <b className="min-w-24 text-xl tabular-nums">P{timer.part} {formatTime(remaining)}</b>
+      {timer.prepUntil && <span className="font-semibold text-warning-600">Départ dans {Math.max(0, Math.ceil((timer.prepUntil - Date.now()) / 1000))}…</span>}
       <Button isIconOnly size="sm" color="primary" aria-label="Démarrer" isDisabled={disabled}
-        onPress={() => change((x) => { if (!x.isRunning) { x.endTime = Date.now() + x.remainingSeconds * 1000; x.isRunning = true } })}><Play size={16} /></Button>
+        onPress={() => { startMatchTimer(matchId, timer.part === 2 ? part2DurationSeconds : part1DurationSeconds) }}><Play size={16} /></Button>
       <Button isIconOnly size="sm" variant="bordered" aria-label="Pause" isDisabled={disabled}
-        onPress={() => change((x) => { if (x.isRunning) { x.remainingSeconds = Math.max(0, (x.endTime - Date.now()) / 1000); x.isRunning = false } })}><Pause size={16} /></Button>
-      <Button size="sm" variant="bordered" isDisabled={disabled} onPress={() => change((x) => { x.part = 2; x.isRunning = false; x.remainingSeconds = part2DurationSeconds })}>Partie 2</Button>
+        onPress={() => change((x) => { delete x.prepUntil; if (x.isRunning) { x.remainingSeconds = Math.max(0, (x.endTime - Date.now()) / 1000); x.isRunning = false } })}><Pause size={16} /></Button>
+      <Button size="sm" variant="bordered" isDisabled={disabled} onPress={() => change((x) => { delete x.prepUntil; x.part = 2; x.isRunning = false; x.remainingSeconds = part2DurationSeconds })}>Partie 2</Button>
       <Button isIconOnly size="sm" variant="bordered" aria-label="Réinitialiser" isDisabled={disabled}
-        onPress={() => change((x) => { x.part = 1; x.isRunning = false; x.remainingSeconds = part1DurationSeconds })}><RotateCcw size={16} /></Button>
+        onPress={() => change((x) => { delete x.prepUntil; x.part = 1; x.isRunning = false; x.remainingSeconds = part1DurationSeconds })}><RotateCcw size={16} /></Button>
       <Button size="sm" color="danger" variant="flat" startContent={<X size={14} />} onPress={() => liveMatchStore.set((live) => { delete live.matchTimers[matchId] })}>Retirer de l’écran</Button>
     </div>
   )

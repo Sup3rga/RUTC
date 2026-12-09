@@ -20,6 +20,8 @@ export interface CategoryRule {
   maxScore: number // score maximum admis
   part1DurationSeconds: number // durée de la partie 1 (secondes)
   part2DurationSeconds: number // durée de la partie 2 (secondes)
+  /** Durée imposée de chaque séance Monkeytype en partie 1 (secondes ; 0 ou absent = pas de contrôle). */
+  part1SessionSeconds?: number
 }
 
 export interface Category {

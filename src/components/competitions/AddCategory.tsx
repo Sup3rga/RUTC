@@ -18,7 +18,7 @@ export default function AddCategory({ competitionData }: { competitionData: Comp
     if (!sectionIds.length) return alert('Choisissez au moins une section.')
     updateActiveCompetition((data) => {
       const rules: Record<string, any> = {}
-      data.competition.sections.forEach((section) => { rules[section.id] = { isActive: sectionIds.includes(section.id), minScore: 0, maxScore: 100, part1DurationSeconds: 180, part2DurationSeconds: 120 } })
+      data.competition.sections.forEach((section) => { rules[section.id] = { isActive: sectionIds.includes(section.id), minScore: 0, maxScore: 100, part1DurationSeconds: 180, part2DurationSeconds: 120, part1SessionSeconds: 30 } })
       data.competition.categories.push({ id: 'c' + generateId(), name: name.trim(), rules })
       resetCompetition(data)
     })

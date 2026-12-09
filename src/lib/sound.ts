@@ -74,6 +74,31 @@ const sourceOf = (slot: SoundSlot) => {
 let endAudio: HTMLAudioElement | null = null
 let endTimer: ReturnType<typeof setTimeout> | undefined
 
+/** Lecture refusée par le navigateur (aucun geste de l'utilisateur dans cette fenêtre) : on garde de quoi rejouer au prochain geste. */
+let blockedEnd: { cfg: SoundConfig; until: number } | null = null
+let unlocked = false
+
+/**
+ * « Débloque » l'audio de CETTE fenêtre au premier geste (clic, touche, toucher). Indispensable pour la fenêtre de présentation
+ * et pour un minuteur lancé depuis un téléphone / un poste (aucun clic sur le bureau : le navigateur refuse sinon tout son).
+ * Si une sonnerie de fin a été refusée entre-temps et dure encore, elle est relancée.
+ */
+export function installAudioUnlock(): () => void {
+  const events = ['pointerdown', 'mousedown', 'keydown', 'touchstart'] as const
+  const unlock = () => {
+    const a = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=')
+    a.volume = 0
+    a.play().then(() => {
+      unlocked = true
+      events.forEach((e) => window.removeEventListener(e, unlock, true))
+      if (blockedEnd && Date.now() < blockedEnd.until) playEnd(blockedEnd.cfg)
+      blockedEnd = null
+    }).catch(() => { /* on réessaiera au geste suivant */ })
+  }
+  events.forEach((e) => window.addEventListener(e, unlock, true))
+  return () => events.forEach((e) => window.removeEventListener(e, unlock, true))
+}
+
 export function playTick(cfg: SoundConfig) {
   const a = new Audio(sourceOf(cfg.tick))
   a.volume = cfg.volume
@@ -87,13 +112,17 @@ export function playEnd(cfg: SoundConfig) {
   a.loop = true
   a.volume = cfg.volume
   endAudio = a
-  void a.play().catch((e) => console.warn('Son bloqué :', e))
+  void a.play().catch((e) => {
+    console.warn('Son bloqué :', e)
+    if (!unlocked) blockedEnd = { cfg, until: Date.now() + END_SECONDS * 1000 }
+  })
   endTimer = setTimeout(stopEnd, END_SECONDS * 1000)
   soundControlStore.set((c) => { c.playingUntil = Date.now() + END_SECONDS * 1000 })
 }
 
 /** Coupe la sonnerie de CETTE fenêtre. */
 export function stopEnd() {
+  blockedEnd = null
   clearTimeout(endTimer)
   if (endAudio) { endAudio.pause(); endAudio = null }
 }

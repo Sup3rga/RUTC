@@ -10,6 +10,8 @@ import { stopAllSounds } from '@/lib/sound'
 import { calculateMatchScores } from '@/lib/engine/scoring'
 import { isMatchPlayable, validateMatch } from '@/lib/engine/validate'
 import { lockOf, releaseLock, claimLock, subscribeLocks, sweepLocks } from '@/lib/remoteLocks'
+import { seatOf, claimSeat, releaseSeat, releaseMatchSeats, subscribeSeats, sweepSeats } from '@/lib/remoteSeats'
+import { startMatchTimer, activatePreparedTimers } from '@/lib/matchTimer'
 import type { RemoteCommand, RemoteMatch, RemoteSide, RemoteSnapshot, RemoteTimer } from '@/lib/remoteProtocol'
 import { legLabel, participantFullName, stageDescription } from '@/lib/engine/labels'
 import { findParticipantRule } from '@/lib/engine/groups'
@@ -46,6 +48,26 @@ function partDuration(data: CompetitionData, match: Match, part: 1 | 2): number 
   return part === 1 ? rule?.part1DurationSeconds ?? 180 : rule?.part2DurationSeconds ?? 120
 }
 
+/** Durée imposée de chaque séance Monkeytype en partie 1 (secondes ; 0 = pas de contrôle). */
+function sessionSecondsOf(data: CompetitionData, match: Match): number {
+  const participantA = data.participants.find((p) => p.id === match.participantAId)
+  const rule = participantA ? findParticipantRule(data, participantA) : undefined
+  return Math.max(0, Math.round(rule?.part1SessionSeconds ?? 0))
+}
+
+/** Partie lancée : minuteur démarré, en préparation, entamé (même en pause) ou passé en partie 2. Un « Réinitialiser » repasse à false. */
+function isMatchStarted(data: CompetitionData, match: Match): boolean {
+  const t = liveMatchStore.get().matchTimers[match.id]
+  if (!t) return false
+  return !!(t.isRunning || t.prepUntil || t.part === 2 || t.remainingSeconds < partDuration(data, match, 1) - 0.5)
+}
+
+/** Le minuteur accepte-t-il encore un score ? (en cours, ou terminé depuis moins de 15 s : le temps de cliquer sur Valider) */
+function timerAcceptsScores(t: any): boolean {
+  if (!t || t.prepUntil) return false
+  return t.isRunning ? Date.now() <= t.endTime + 15_000 : t.remainingSeconds > 0
+}
+
 /** Données minimales affichées sur le téléphone : matchs jouables aujourd'hui (ou en retard) et terminés aujourd'hui.
  *  Aucun facteur ni total n'est transmis. */
 export function buildRemoteSnapshot(state: AppState): RemoteSnapshot {
@@ -66,8 +88,17 @@ export function buildRemoteSnapshot(state: AppState): RemoteSnapshot {
   const timerOf = (matchId: string): RemoteTimer | null => {
     const t = liveMatchStore.get().matchTimers[matchId]
     if (!t) return null
-    return { part: t.part === 2 ? 2 : 1, running: !!t.isRunning, left: round1(t.isRunning ? Math.max(0, (t.endTime - Date.now()) / 1000) : t.remainingSeconds) }
+    return {
+      part: t.part === 2 ? 2 : 1,
+      running: !!t.isRunning,
+      left: round1(t.isRunning ? Math.max(0, (t.endTime - Date.now()) / 1000) : t.remainingSeconds),
+      prep: t.prepUntil ? round1(Math.max(0, (t.prepUntil - Date.now()) / 1000)) : null,
+      endAt: t.isRunning ? Math.round(t.endTime) : null,
+      prepAt: t.prepUntil ? Math.round(t.prepUntil) : null,
+    }
   }
+
+  const seatInfo = (matchId: string, s: 'A' | 'B') => { const seat = seatOf(matchId, s); return seat ? { clientId: seat.clientId, name: seat.name } : null }
 
   const matches = data.matches
     .filter((m) => m.scheduledDay && m.scheduledDay <= today && (!m.isDone || m.scheduledDay === today || m.validatedAt === today))
@@ -86,6 +117,9 @@ export function buildRemoteSnapshot(state: AppState): RemoteSnapshot {
         part2: partDuration(data, m, 2),
         timer: timerOf(m.id),
         lock: lock ? { clientId: lock.clientId, name: lock.name } : null,
+        seats: { A: seatInfo(m.id, 'A'), B: seatInfo(m.id, 'B') },
+        started: isMatchStarted(data, m),
+        sessionSeconds: sessionSecondsOf(data, m),
         a: side(m, 'A'),
         b: side(m, 'B'),
       }
@@ -99,6 +133,53 @@ export function buildRemoteSnapshot(state: AppState): RemoteSnapshot {
 const isScore = (v: unknown): v is number | null => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1000)
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, '').slice(0, max) : '')
 
+/** Commandes des postes participants : ne prennent JAMAIS le verrou ; chaque poste n'agit que sur SA place. */
+function applyStationCommand(command: any, match: Match, data: CompetitionData, clientId: string) {
+  const side = command.side
+  if (side !== 'A' && side !== 'B') return
+  if (!isMatchPlayable(match) || (side === 'A' ? match.forfeitA : match.forfeitB)) return publishNow()
+
+  if (command.type === 'stationSeat') {
+    // Le nom enregistré est celui du match (jamais celui envoyé par le poste). Premier arrivé, premier servi.
+    claimSeat(match.id, side, clientId, participantFullName(data, side === 'A' ? match.participantAId : match.participantBId))
+    return publishNow()
+  }
+  const seat = seatOf(match.id, side)
+  if (!seat || seat.clientId !== clientId) return publishNow()
+
+  if (command.type === 'stationUnseat') {
+    if (!isMatchStarted(data, match)) releaseSeat(match.id, side, clientId) // partie lancée : changement refusé
+    return publishNow()
+  }
+
+  // stationScore : le temps doit courir, et la partie correspondre au champ.
+  const { field, index, value } = command
+  if (typeof value !== 'number' || !isScore(value)) return
+  const t = liveMatchStore.get().matchTimers[match.id]
+  if (!timerAcceptsScores(t)) return publishNow()
+  if (field === 'p1') {
+    if (t.part !== 1 || !(Number.isInteger(index) && index >= 0 && index <= 2)) return
+    const required = sessionSecondsOf(data, match)
+    if (required > 0 && !(command.testMode === 'time' && command.testSeconds === required)) return publishNow()
+  } else if (field === 'p2') {
+    if (t.part !== 2) return publishNow()
+  } else return
+  updateActiveCompetition((d) => {
+    const target = d.matches.find((m) => m.id === match.id)
+    if (!target || !isMatchPlayable(target)) return
+    if (field === 'p1') {
+      const scores = side === 'A' ? target.scoresPart1A : target.scoresPart1B
+      if (scores[index] != null) return // une case déjà remplie n'est jamais écrasée par un poste
+      scores[index] = value
+    } else {
+      if ((side === 'A' ? target.scorePart2A : target.scorePart2B) != null) return
+      if (side === 'A') target.scorePart2A = value
+      else target.scorePart2B = value
+    }
+    calculateMatchScores(target)
+  })
+}
+
 function applyCommand(command: RemoteCommand) {
   const state = competitionStore.get()
   const clientId = clean(command?.clientId, 64)
@@ -109,6 +190,7 @@ function applyCommand(command: RemoteCommand) {
   const match = data?.matches.find((m) => m.id === command.matchId)
   if (!match) return publishNow()
 
+  if (typeof command.type === 'string' && command.type.startsWith('station')) return applyStationCommand(command, match, data, clientId)
   if (command.type === 'unlock') { releaseLock(match.id, clientId); return }
   // Toute autre commande exige le verrou : pris s'il est libre, refusé s'il appartient à un autre appareil.
   if (!isMatchPlayable(match) || !claimLock(match.id, clientId, clientName)) return publishNow()
@@ -137,17 +219,17 @@ function applyCommand(command: RemoteCommand) {
       const seconds = partDuration(data, match, command.part)
       const part = command.part
       stopAllSounds()
-      liveMatchStore.set((live) => { live.matchTimers[id] = { part, isRunning: true, endTime: Date.now() + seconds * 1000, remainingSeconds: seconds } })
+      liveMatchStore.set((live) => { live.matchTimers[id] = { part, isRunning: false, endTime: 0, remainingSeconds: seconds } })
+      startMatchTimer(id, seconds) // 5 s de préparation d'abord si des postes participants sont installés
     } else if (command.action === 'pause') {
       liveMatchStore.set((live) => {
         const t = live.matchTimers[id]
+        if (t) delete t.prepUntil
         if (t?.isRunning) { t.remainingSeconds = Math.max(0, (t.endTime - Date.now()) / 1000); t.isRunning = false }
       })
     } else if (command.action === 'resume') {
-      liveMatchStore.set((live) => {
-        const t = live.matchTimers[id]
-        if (t && !t.isRunning && t.remainingSeconds > 0) { t.endTime = Date.now() + t.remainingSeconds * 1000; t.isRunning = true }
-      })
+      const t = liveMatchStore.get().matchTimers[id]
+      if (t) startMatchTimer(id, partDuration(data, match, t.part === 2 ? 2 : 1))
     }
   } else if (command.type === 'validate') {
     // Comme sur l'écran Matchs : le minuteur s'arrête et le son est coupé.
@@ -169,6 +251,9 @@ let ready = false
 function publishNow() {
   clearTimeout(timer)
   if (!ready) return
+  // Match terminé : les noms des postes sont libérés.
+  const current = competitionStore.get()
+  current.competitions[current.currentCompetitionId]?.matches.forEach((m) => { if (m.isDone) releaseMatchSeats(m.id) })
   invoke('remote_publish', { snapshot: buildRemoteSnapshot(competitionStore.get()) }).catch(() => {})
 }
 
@@ -187,6 +272,9 @@ export function startRemoteBridge() {
   competitionStore.subscribe(schedule)
   liveMatchStore.subscribe(schedule) // départ / pause du minuteur, y compris depuis le bureau
   subscribeLocks(schedule) // prise / libération d'un verrou
+  subscribeSeats(schedule) // nom pris / libéré par un poste participant
+  setInterval(activatePreparedTimers, 250) // fin du compte à rebours de préparation : le minuteur démarre
+  setInterval(sweepSeats, 5_000) // un poste silencieux perd son nom après 30 s
   setInterval(sweepLocks, 5_000) // un téléphone silencieux (batterie, réseau) perd son verrou après 30 s
   // Changement de jour sans autre modification : on republie régulièrement (le serveur ignore les doublons).
   setInterval(publishNow, 30_000)
