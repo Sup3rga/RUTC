@@ -214,6 +214,33 @@ function applyCommand(command: RemoteCommand) {
   } else if (command.type === 'timer') {
     const id = match.id
     if (command.action === 'stopSound') { stopAllSounds(); return }
+    if (command.action === 'show') {
+      // Comme « Diffuser » sur le bureau : le match apparaît sur l'écran de présentation (sans toucher à un minuteur déjà présent).
+      liveMatchStore.set((live) => {
+        if (!live.matchTimers[id]) live.matchTimers[id] = { part: 1, isRunning: false, endTime: 0, remainingSeconds: partDuration(data, match, 1) }
+      })
+      return
+    }
+    if (command.action === 'hide') {
+      // Comme « Retirer de l'écran » sur le bureau.
+      stopAllSounds()
+      liveMatchStore.set((live) => { delete live.matchTimers[id] })
+      return
+    }
+    if (command.action === 'reset') {
+      // Comme « Réinitialiser » sur le bureau, pour la partie demandée (1 par défaut) ; seulement si le match est à l'écran.
+      const part = command.part === 2 ? 2 : 1
+      stopAllSounds()
+      liveMatchStore.set((live) => {
+        const t = live.matchTimers[id]
+        if (!t) return
+        delete t.prepUntil
+        t.part = part
+        t.isRunning = false
+        t.remainingSeconds = partDuration(data, match, part)
+      })
+      return
+    }
     if (command.action === 'start' && (command.part === 1 || command.part === 2)) {
       // Lance la partie demandée depuis le début (équivaut à « Partie N » + « Démarrer » sur le bureau).
       const seconds = partDuration(data, match, command.part)

@@ -75,6 +75,23 @@ fn now_ms() -> f64 {
   SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
 }
 
+/// Lit la réponse du bureau comme du JSON. Si ce n'est pas du JSON (page d'un filtre réseau, autre programme sur ce port,
+/// réponse vide), l'erreur dit exactement ce qui a été reçu au lieu d'un message technique incompréhensible.
+fn read_json(resp: ureq::Response, cfg: &Config) -> Result<Value, String> {
+  let status = resp.status();
+  let ctype = resp.content_type().to_string();
+  let body = resp.into_string().map_err(|e| format!("Lecture de la réponse de {} impossible : {e}", cfg.base()))?;
+  serde_json::from_str::<Value>(&body).map_err(|_| {
+    let text = body.trim();
+    if text.is_empty() {
+      format!("Réponse vide de {} (HTTP {status}). Ce n’est pas le Manager : vérifiez l’IP et le port affichés dans « Saisie mobile ».", cfg.base())
+    } else {
+      let extract: String = text.chars().take(80).collect::<String>().replace(['\n', '\r'], " ");
+      format!("Réponse inattendue de {} (HTTP {status}, {ctype}) : « {extract} ». Ce n’est pas le Manager : mauvais port, ou un filtre du réseau intercepte la connexion.", cfg.base())
+    }
+  })
+}
+
 /// Lit l'instantané. Retourne aussi, si le bureau l'indique, le décalage d'horloge (ms) et la durée aller-retour (ms) :
 /// décalage = heure du bureau − milieu de l'échange. Les heures absolues du minuteur (`endAt`, `prepAt`) ne périment jamais,
 /// contrairement aux secondes restantes figées à la publication de l'instantané.
@@ -85,7 +102,7 @@ fn get_state_timed(cfg: &Config) -> Result<(Value, Option<(f64, f64)>), String> 
   let resp = ureq::get(&url).timeout(Duration::from_secs(5)).call().map_err(map_status)?;
   let t1 = now_ms();
   let server = resp.header("x-server-time").and_then(|h| h.trim().parse::<f64>().ok());
-  let value = resp.into_json::<Value>().map_err(|e| e.to_string())?;
+  let value = read_json(resp, cfg)?;
   Ok((value, server.map(|s| (s - (t0 + t1) / 2.0, t1 - t0))))
 }
 

@@ -58,7 +58,7 @@ export type RemoteCommand =
   | (OnMatch & { type: 'lock' })     // prend (ou renouvelle) le verrou du match
   | (OnMatch & { type: 'unlock' })   // libère le verrou
   | (OnMatch & { type: 'setScore'; side: 'A' | 'B'; field: 'p1' | 'p2'; index?: number; value: number | null })
-  | (OnMatch & { type: 'timer'; action: 'start' | 'pause' | 'resume' | 'stopSound'; part?: 1 | 2 })
+  | (OnMatch & { type: 'timer'; action: 'start' | 'pause' | 'resume' | 'stopSound' | 'show' | 'hide' | 'reset'; part?: 1 | 2 })
   | (OnMatch & { type: 'validate' })
   // Commandes des postes participants (jeton « station » uniquement) : elles ne prennent JAMAIS le verrou de saisie.
   | (OnMatch & { type: 'stationSeat'; side: 'A' | 'B' })    // choisit son nom (le renouvelle toutes les 10 s)

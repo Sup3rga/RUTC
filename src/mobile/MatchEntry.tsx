@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Card, CardBody, Chip, Tab, Tabs } from '@heroui/react'
-import { Check, Lock, Pause, Play, RotateCcw, VolumeX } from 'lucide-react'
+import { Check, Lock, MonitorPlay, MonitorX, Pause, Play, RotateCcw, TimerReset, VolumeX } from 'lucide-react'
 import { askConfirm } from '@/components/common/ConfirmHost'
 import type { RemoteMatch, RemoteSide, RemoteTimer } from '@/lib/remoteProtocol'
 import MobileHeader from './MobileHeader'
@@ -137,6 +137,19 @@ export default function MatchEntry({ match, remote, onBack, soundButton }: Props
     act('start', { part })
   }
 
+  // Écran de présentation : le match y est affiché tant qu'un minuteur existe (même règle que le bureau).
+  const onScreen = !!match.timer
+  const toggleScreen = () => {
+    unlockAudio()
+    if (onScreen) { stopEndSound(); watch.current.stopped = true; setOverride(null); send({ type: 'timer', matchId: match.id, action: 'hide' }) }
+    else send({ type: 'timer', matchId: match.id, action: 'show' })
+  }
+  const resetTimer = () => {
+    stopEndSound(); watch.current.stopped = true; watch.current.lastTick = ''
+    setOverride({ timer: { part, running: false, left: duration }, at: performance.now(), base: receivedAt })
+    send({ type: 'timer', matchId: match.id, action: 'reset', part })
+  }
+
   /* ---------------- scores ---------------- */
   // Valeurs envoyées mais pas encore revues dans un instantané : servent à vérifier l'exhaustivité au moment de valider.
   const entered = useRef<Record<string, { value: number | null; at: number }>>({})
@@ -215,7 +228,7 @@ export default function MatchEntry({ match, remote, onBack, soundButton }: Props
         </div>
       </MobileHeader>
 
-      <main className="mx-auto grid max-w-[720px] gap-3 p-3 pb-36">
+      <main className="mx-auto grid max-w-[720px] gap-3 p-3 pb-72">
         {remote.error && <p className="rounded-lg bg-danger-50 p-3 text-sm text-danger-700">{remote.error}</p>}
         {notice}
         <Card shadow="sm">
@@ -238,12 +251,27 @@ export default function MatchEntry({ match, remote, onBack, soundButton }: Props
       </main>
 
       {canEdit && (
-        <Button
-          size="lg" radius="full" color={FAB[state].color} startContent={FAB[state].icon} onPress={onFab}
-          className={`fixed right-4 z-30 h-16 px-6 text-base font-semibold shadow-lg bottom-[calc(1rem+env(safe-area-inset-bottom))] ${state === 'stop' ? 'animate-pulse' : ''}`}
-        >
-          {FAB[state].label}
-        </Button>
+        <div className="fixed right-4 z-30 flex flex-col items-end gap-3 bottom-[calc(1rem+env(safe-area-inset-bottom))]">
+          <Button
+            size="lg" radius="full" color={onScreen ? 'danger' : 'secondary'} variant={onScreen ? 'flat' : 'solid'}
+            startContent={onScreen ? <MonitorX size={20} /> : <MonitorPlay size={20} />} onPress={toggleScreen}
+            className="h-12 bg-background px-5 font-semibold shadow-lg"
+          >
+            {onScreen ? 'Retirer de l’écran' : 'Afficher à l’écran'}
+          </Button>
+          <Button
+            size="lg" radius="full" variant="flat" isDisabled={!onScreen} startContent={<TimerReset size={20} />} onPress={resetTimer}
+            className="h-12 bg-background px-5 font-semibold shadow-lg"
+          >
+            Réinitialiser
+          </Button>
+          <Button
+            size="lg" radius="full" color={FAB[state].color} startContent={FAB[state].icon} onPress={onFab}
+            className={`h-16 px-6 text-base font-semibold shadow-lg ${state === 'stop' ? 'animate-pulse' : ''}`}
+          >
+            {FAB[state].label}
+          </Button>
+        </div>
       )}
     </>
   )
