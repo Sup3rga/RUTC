@@ -1,0 +1,6 @@
+{
+  "identifier": "bar",
+  "description": "Barre du haut (page locale de l'application)",
+  "webviews": ["bar"],
+  "permissions": ["core:default", "allow-config", "allow-set-server", "allow-participants", "allow-select", "allow-deselect", "allow-status", "allow-check"]
+}

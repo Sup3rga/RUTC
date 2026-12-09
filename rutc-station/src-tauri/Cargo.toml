@@ -1,0 +1,16 @@
+[package]
+name = "rutc-station"
+version = "1.0.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# « unstable » : nécessaire pour plusieurs webviews dans une même fenêtre (barre + Monkeytype). Bureau uniquement.
+tauri = { version = "2", features = ["unstable"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
+url = "2"
+getrandom = "0.2"

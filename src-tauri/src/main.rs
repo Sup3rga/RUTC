@@ -24,6 +24,7 @@ fn main() {
       database::read_competitions_file,
       database::write_file,
       remote::remote_info,
+      remote::remote_start,
       remote::remote_set_enabled,
       remote::remote_regenerate_token,
       remote::remote_set_public_url,

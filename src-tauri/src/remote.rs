@@ -19,6 +19,11 @@ struct Config {
   enabled: bool,
   #[serde(default)]
   token: String,
+  /// Jeton immuable du lien permanent (ne jamais régénérer après sa création).
+  #[serde(default)]
+  permanent_token: String,
+  #[serde(default)]
+  permanent_enabled: bool,
   #[serde(default = "default_port")]
   port: u16,
   /// Adresse publique éventuelle (redirection de port, Tailscale, tunnel…), pour l'accès hors du réseau local.
@@ -46,13 +51,14 @@ pub struct Link {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Info {
-  enabled: bool,
+  permanent_enabled: bool,
   running: bool,
   port: Option<u16>,
   clients: usize,
   has_snapshot: bool,
   public_url: String,
   links: Vec<Link>,
+  permanent_links: Vec<Link>,
   error: String,
 }
 
@@ -101,12 +107,15 @@ pub fn init(app: &AppHandle) -> Result<RemoteState, String> {
   let mut config: Config = std::fs::read_to_string(&path)
     .ok()
     .and_then(|text| serde_json::from_str(&text).ok())
-    .unwrap_or(Config { enabled: false, token: String::new(), port: DEFAULT_PORT, public_url: String::new() });
+    .unwrap_or(Config { enabled: false, token: String::new(), permanent_token: String::new(), permanent_enabled: true, port: DEFAULT_PORT, public_url: String::new() });
   if config.token.len() < 32 { config.token = generate_token(); }
+  if config.permanent_token.len() < 32 { config.permanent_token = generate_token(); }
 
   let handle = app.clone();
   let server = RemoteServer::new(
     config.token.clone(),
+    config.permanent_token.clone(),
+    config.permanent_enabled,
     Arc::new(move |command: Value| { let _ = handle.emit("remote:command", command); }),
     asset_provider(app.clone()),
   );
@@ -128,26 +137,38 @@ fn clean_public_url(raw: &str) -> String {
 fn build_info(state: &RemoteState) -> Info {
   let config = state.config.lock().unwrap().clone();
   let status = state.server.status();
+  // Le port demandé était occupé : l'adresse du lien permanent a changé, il faut le dire clairement.
+  if let Some(port) = status.port {
+    if port != config.port {
+      *state.last_error.lock().unwrap() = format!("Le port {} est occupé par un autre programme : le serveur utilise le port {}. Le lien permanent a changé ; fermez l'autre programme (ou une ancienne instance de RUTC) et relancez.", config.port, port);
+    }
+  }
   let mut links = vec![];
+  let mut permanent_links = vec![];
   if let Some(port) = status.port {
     for address in lan_addresses() {
-      let url = format!("http://{}:{}/?t={}", address.ip, port, config.token);
-      links.push(Link { kind: "local".into(), label: format!("Réseau local ({})", address.interface), qr: qr_svg(&url), url });
+      let temporary_url = format!("http://{}:{}/?t={}", address.ip, port, config.token);
+      links.push(Link { kind: "local".into(), label: format!("Réseau local ({})", address.interface), qr: qr_svg(&temporary_url), url: temporary_url });
+      let permanent_url = format!("http://{}:{}/?t={}", address.ip, port, config.permanent_token);
+      permanent_links.push(Link { kind: "local".into(), label: format!("Réseau local ({})", address.interface), qr: qr_svg(&permanent_url), url: permanent_url });
     }
   }
   let public = clean_public_url(&config.public_url);
   if status.running && !public.is_empty() {
-    let url = format!("{}/?t={}", public, config.token);
-    links.insert(0, Link { kind: "public".into(), label: "Accès à distance".into(), qr: qr_svg(&url), url });
+    let temporary_url = format!("{}/?t={}", public, config.token);
+    links.insert(0, Link { kind: "public".into(), label: "Accès à distance".into(), qr: qr_svg(&temporary_url), url: temporary_url });
+    let permanent_url = format!("{}/?t={}", public, config.permanent_token);
+    permanent_links.insert(0, Link { kind: "public".into(), label: "Accès à distance".into(), qr: qr_svg(&permanent_url), url: permanent_url });
   }
   Info {
-    enabled: config.enabled,
+    permanent_enabled: config.permanent_enabled,
     running: status.running,
     port: status.port,
     clients: status.clients,
     has_snapshot: status.has_snapshot,
     public_url: config.public_url,
     links,
+    permanent_links,
     error: state.last_error.lock().unwrap().clone(),
   }
 }
@@ -157,46 +178,60 @@ pub async fn remote_info(state: State<'_, RemoteState>) -> Result<Info, String> 
   Ok(build_info(&state))
 }
 
-/// Active ou désactive le serveur (le choix est mémorisé pour le prochain démarrage).
+/// Démarre le serveur mobile sans modifier l'autorisation du lien permanent.
 #[tauri::command]
-pub async fn remote_set_enabled(state: State<'_, RemoteState>, enabled: bool) -> Result<Info, String> {
-  let previous = state.config.lock().unwrap().clone();
-  let (port, token) = {
-    let mut config = state.config.lock().unwrap();
-    config.enabled = enabled;
-    // Désactiver le lien révoque aussi son ancien code : un favori copié avant
-    // la désactivation ne doit pas redevenir valide lors d'une réactivation.
-    if !enabled {
-      config.token = generate_token();
-    }
-    (config.port, config.token.clone())
-  };
-  if let Err(error) = save(&state) {
-    *state.config.lock().unwrap() = previous;
-    return Err(error);
+pub async fn remote_start(state: State<'_, RemoteState>) -> Result<Info, String> {
+  {
+    state.config.lock().unwrap().enabled = true;
   }
-  if enabled {
+  save(&state)?;
+  if !state.server.status().running {
+    let port = state.config.lock().unwrap().port;
     match state.server.start(port).await {
       Ok(_) => state.last_error.lock().unwrap().clear(),
       Err(e) => *state.last_error.lock().unwrap() = e,
     }
-  } else {
-    // Changer le code avant l'arrêt invalide immédiatement les requêtes HTTP
-    // et ferme les WebSockets déjà ouvertes.
-    state.server.set_token(token);
-    state.server.stop();
-    state.last_error.lock().unwrap().clear();
   }
   Ok(build_info(&state))
 }
 
-/// Nouveau code d'accès : les anciens liens / QR codes et les téléphones connectés sont révoqués.
+/// Autorise ou révoque le lien permanent. Son URL et son jeton ne changent jamais.
+/// Le serveur reste actif afin que les liens temporaires continuent de fonctionner.
+#[tauri::command]
+pub async fn remote_set_enabled(state: State<'_, RemoteState>, enabled: bool) -> Result<Info, String> {
+  let previous = state.config.lock().unwrap().clone();
+  {
+    let mut config = state.config.lock().unwrap();
+    config.permanent_enabled = enabled;
+    // Le serveur doit rester disponible pour les liens temporaires, même si le permanent est révoqué.
+    config.enabled = true;
+  }
+  if let Err(error) = save(&state) {
+    *state.config.lock().unwrap() = previous;
+    return Err(error);
+  }
+  state.server.set_permanent_enabled(enabled);
+  if !state.server.status().running {
+    let port = state.config.lock().unwrap().port;
+    match state.server.start(port).await {
+      Ok(_) => state.last_error.lock().unwrap().clear(),
+      Err(e) => *state.last_error.lock().unwrap() = e,
+    }
+  }
+  Ok(build_info(&state))
+}
+
+/// Renouvelle uniquement le lien temporaire ; le lien permanent reste inchangé et ses sessions restent actives.
 #[tauri::command]
 pub async fn remote_regenerate_token(state: State<'_, RemoteState>) -> Result<Info, String> {
+  let previous = state.config.lock().unwrap().clone();
   let token = generate_token();
   state.config.lock().unwrap().token = token.clone();
+  if let Err(error) = save(&state) {
+    *state.config.lock().unwrap() = previous;
+    return Err(error);
+  }
   state.server.set_token(token);
-  save(&state)?;
   Ok(build_info(&state))
 }
 

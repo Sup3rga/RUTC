@@ -41,6 +41,8 @@ pub type CommandHandler = Arc<dyn Fn(Value) + Send + Sync>;
 
 struct Shared {
     token: RwLock<String>,
+    permanent_token: RwLock<String>,
+    permanent_enabled: std::sync::atomic::AtomicBool,
     snapshot: RwLock<Option<String>>,
     updates: broadcast::Sender<String>,
     clients: AtomicUsize,
@@ -91,12 +93,18 @@ pub fn lan_addresses() -> Vec<LanAddress> {
             _ => None,
         })
         .collect();
-    // Adresses privées classiques (192.168.x.x, 10.x.x.x…) d'abord.
+    // Cartes physiques d'abord (les cartes virtuelles changent d'adresse à chaque redémarrage), puis adresses privées classiques.
     list.sort_by_key(|a| {
         let private = a.ip.parse::<std::net::Ipv4Addr>().map(|ip| ip.is_private()).unwrap_or(false);
-        !private
+        (is_virtual_interface(&a.interface), !private)
     });
     list
+}
+
+/// Cartes réseau virtuelles (hyperviseurs, conteneurs) : leur adresse n'est pas stable, elles ne doivent pas servir de favori.
+fn is_virtual_interface(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["vethernet", "virtualbox", "vbox", "vmware", "hyper-v", "wsl", "docker", "veth", "virbr", "br-"].iter().any(|k| n.contains(k))
 }
 
 /// Dessine un QR code en SVG (texte vide -> chaîne vide).
@@ -130,17 +138,28 @@ struct TokenQuery {
 
 impl Shared {
     fn authorized(&self, query: &TokenQuery) -> bool {
-        let token = self.token.read().unwrap();
-        !token.is_empty() && query.t.as_deref().map(|t| same_token(t, &token)).unwrap_or(false)
+        let Some(candidate) = query.t.as_deref() else { return false };
+        let temporary = self.token.read().unwrap();
+        if !temporary.is_empty() && same_token(candidate, &temporary) { return true; }
+        if !self.permanent_enabled.load(Ordering::Acquire) { return false; }
+        let permanent = self.permanent_token.read().unwrap();
+        !permanent.is_empty() && same_token(candidate, &permanent)
+    }
+
+    fn is_permanent_token(&self, candidate: &str) -> bool {
+        let permanent = self.permanent_token.read().unwrap();
+        !permanent.is_empty() && same_token(candidate, &permanent)
     }
 }
 
 impl RemoteServer {
-    pub fn new(token: String, on_command: CommandHandler, assets: AssetProvider) -> Self {
+    pub fn new(token: String, permanent_token: String, permanent_enabled: bool, on_command: CommandHandler, assets: AssetProvider) -> Self {
         let (updates, _) = broadcast::channel(64);
         Self {
             shared: Arc::new(Shared {
                 token: RwLock::new(token),
+                permanent_token: RwLock::new(permanent_token),
+                permanent_enabled: std::sync::atomic::AtomicBool::new(permanent_enabled),
                 snapshot: RwLock::new(None),
                 updates,
                 clients: AtomicUsize::new(0),
@@ -166,7 +185,15 @@ impl RemoteServer {
     pub fn set_token(&self, token: String) {
         *self.shared.token.write().unwrap() = token;
         // Message spécial : les WebSocket ouvertes se ferment (elles ne connaissent plus le bon code).
-        let _ = self.shared.updates.send("\u{0}revoked".to_string());
+        let _ = self.shared.updates.send("\u{0}revoke-temporary".to_string());
+    }
+
+    /// Autorise ou révoque le lien permanent sans modifier son jeton ni les liens temporaires.
+    pub fn set_permanent_enabled(&self, enabled: bool) {
+        self.shared.permanent_enabled.store(enabled, Ordering::Release);
+        if !enabled {
+            let _ = self.shared.updates.send("\u{0}revoke-permanent".to_string());
+        }
     }
 
     /// Publie l'état à jour (envoyé à tous les téléphones). Sans effet si rien n'a changé.
@@ -189,11 +216,21 @@ impl RemoteServer {
         }
         let mut listener = None;
         let mut last_error = String::new();
-        for offset in 0..=20u16 {
-            let port = preferred_port.saturating_add(offset);
-            match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await {
+        // Le port demandé d'abord, avec plusieurs tentatives (~3 s) : l'URL du lien permanent reste ainsi la même d'un lancement à l'autre.
+        for _ in 0..10 {
+            match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], preferred_port))).await {
                 Ok(l) => { listener = Some(l); break; }
-                Err(e) => last_error = e.to_string(),
+                Err(e) => { last_error = e.to_string(); tokio::time::sleep(std::time::Duration::from_millis(300)).await; }
+            }
+        }
+        // Repli seulement si le port reste occupé : l'application signale alors que le lien permanent n'est plus stable.
+        if listener.is_none() {
+            for offset in 1..=20u16 {
+                let port = preferred_port.saturating_add(offset);
+                match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await {
+                    Ok(l) => { listener = Some(l); break; }
+                    Err(e) => last_error = e.to_string(),
+                }
             }
         }
         let listener = listener.ok_or_else(|| format!("Aucun port libre à partir de {preferred_port} : {last_error}"))?;
@@ -286,10 +323,11 @@ async fn ws_upgrade(ws: WebSocketUpgrade, State(shared): State<Arc<Shared>>, Que
     if !shared.authorized(&q) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    ws.on_upgrade(move |socket| ws_session(socket, shared))
+    let permanent = q.t.as_deref().map(|t| shared.is_permanent_token(t)).unwrap_or(false);
+    ws.on_upgrade(move |socket| ws_session(socket, shared, permanent))
 }
 
-async fn ws_session(mut socket: WebSocket, shared: Arc<Shared>) {
+async fn ws_session(mut socket: WebSocket, shared: Arc<Shared>, permanent: bool) {
     shared.clients.fetch_add(1, Ordering::Relaxed);
     let mut updates = shared.updates.subscribe();
     let mut stop = shared.shutdown.lock().unwrap().as_ref().map(|tx| tx.subscribe());
@@ -303,7 +341,10 @@ async fn ws_session(mut socket: WebSocket, shared: Arc<Shared>) {
     loop {
         tokio::select! {
             update = updates.recv() => match update {
-                Ok(text) if text == "\u{0}revoked" => break,
+                Ok(text) if text == "\u{0}revoke-temporary" && !permanent => break,
+                Ok(text) if text == "\u{0}revoke-temporary" => continue,
+                Ok(text) if text == "\u{0}revoke-permanent" && permanent => break,
+                Ok(text) if text == "\u{0}revoke-permanent" => continue,
                 Ok(text) => { if socket.send(Message::Text(text)).await.is_err() { break; } }
                 // Retard : on renvoie simplement l'état le plus récent.
                 Err(broadcast::error::RecvError::Lagged(_)) => {
@@ -347,7 +388,7 @@ mod tests {
             "assets/a.js" => Some(Asset { bytes: b"console.log(1)".to_vec(), mime: "text/javascript".into() }),
             _ => None,
         });
-        let server = RemoteServer::new("secret".into(), Arc::new(move |v| sink.lock().unwrap().push(v)), assets);
+        let server = RemoteServer::new("temporary".into(), "permanent".into(), true, Arc::new(move |v| sink.lock().unwrap().push(v)), assets);
         let port = server.start(18900).await.unwrap();
         assert!(server.status().running);
 
@@ -362,23 +403,30 @@ mod tests {
         // sans code -> 401
         assert!(http(port, "GET /api/state HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("401"));
         // bon code mais pas encore d'instantané -> 503
-        assert!(http(port, "GET /api/state?t=secret HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("503"));
+        assert!(http(port, "GET /api/state?t=temporary HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("503"));
 
         server.publish(&json!({"matches": []}));
-        let ok = http(port, "GET /api/state?t=secret HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+        let ok = http(port, "GET /api/state?t=temporary HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
         assert!(ok.contains("200 OK") && ok.contains("\"matches\""));
 
         // commande valide / invalide / non autorisée
         let body = r#"{"type":"setScore","value":3}"#;
         let req = |t: &str, b: &str| format!("POST /api/command?t={t} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len());
-        assert!(http(port, &req("secret", body)).await.contains("202"));
-        assert!(http(port, &req("secret", r#"{"x":1}"#)).await.contains("400"));
+        assert!(http(port, &req("temporary", body)).await.contains("202"));
+        assert!(http(port, &req("temporary", r#"{"x":1}"#)).await.contains("400"));
         assert!(http(port, &req("faux", body)).await.contains("401"));
         assert_eq!(received.lock().unwrap().len(), 1);
 
         // changement de code
-        server.set_token("nouveau".into());
-        assert!(http(port, "GET /api/state?t=secret HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("401"));
+        server.set_token("nouveau-temporaire".into());
+        assert!(http(port, "GET /api/state?t=temporary HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("401"));
+        // Le jeton permanent reste valide malgré la rotation du jeton temporaire.
+        assert!(http(port, "GET /api/state?t=permanent HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("200 OK"));
+        server.set_permanent_enabled(false);
+        assert!(http(port, "GET /api/state?t=permanent HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("401"));
+        assert!(http(port, "GET /api/state?t=nouveau-temporaire HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("200 OK"));
+        server.set_permanent_enabled(true);
+        assert!(http(port, "GET /api/state?t=permanent HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.contains("200 OK"));
         server.stop();
     }
 

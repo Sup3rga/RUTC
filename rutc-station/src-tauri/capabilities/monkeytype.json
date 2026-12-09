@@ -1,0 +1,7 @@
+{
+  "identifier": "monkeytype",
+  "description": "La page Monkeytype ne peut appeler QUE report_result (envoi du WPM lu à l'écran)",
+  "webviews": ["mt"],
+  "remote": { "urls": ["https://monkeytype.com/*", "https://*.monkeytype.com/*"] },
+  "permissions": ["allow-report-result"]
+}

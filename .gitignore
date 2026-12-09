@@ -1,3 +1,5 @@
 /node_modules/
 /src-tauri/target/
 /dist/
+/rutc-station/node_modules/
+/rutc-station/src-tauri/target/

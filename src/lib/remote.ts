@@ -18,17 +18,19 @@ import { findParticipantRule } from '@/lib/engine/groups'
 
 export interface RemoteLink { kind: 'local' | 'public'; label: string; url: string; qr: string }
 export interface RemoteInfo {
-  enabled: boolean
+  permanentEnabled: boolean
   running: boolean
   port: number | null
   clients: number
   hasSnapshot: boolean
   publicUrl: string
   links: RemoteLink[]
+  permanentLinks: RemoteLink[]
   error: string
 }
 
 export const remoteInfo = (): Promise<RemoteInfo> => invoke('remote_info')
+export const remoteStart = (): Promise<RemoteInfo> => invoke('remote_start')
 export const remoteSetEnabled = (enabled: boolean): Promise<RemoteInfo> => invoke('remote_set_enabled', { enabled })
 export const remoteRegenerateToken = (): Promise<RemoteInfo> => invoke('remote_regenerate_token')
 export const remoteSetPublicUrl = (url: string): Promise<RemoteInfo> => invoke('remote_set_public_url', { url })

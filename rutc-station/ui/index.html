@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RUTC Station</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 1. Configuration du serveur (première utilisation) -->
+  <section id="view-setup" class="screen hidden">
+    <h1>Connexion au serveur</h1>
+    <p>Collez le lien permanent affiché sur l’ordinateur hôte (fenêtre « Saisie mobile »).</p>
+    <input id="link" type="text" placeholder="http://192.168.1.10:8787/?t=…" />
+    <div class="row">
+      <button id="save-link" class="primary">Enregistrer</button>
+      <button id="cancel-link" class="ghost hidden">Annuler</button>
+    </div>
+    <p id="setup-error" class="error"></p>
+  </section>
+
+  <!-- 2. Choix du nom -->
+  <section id="view-select" class="screen hidden">
+    <h1>Choisissez votre nom</h1>
+    <input id="filter" type="search" placeholder="Rechercher…" autocomplete="off" />
+    <p id="select-error" class="error"></p>
+    <ul id="list"></ul>
+    <div class="row"><button id="refresh" class="ghost">Actualiser</button><button id="change-server" class="ghost">Serveur</button></div>
+  </section>
+
+  <!-- 3. Barre du haut pendant l'épreuve (56 px) -->
+  <section id="view-run" class="bar hidden">
+    <div class="who"><strong id="who"></strong><span id="counter" class="counter"></span></div>
+    <div id="message" class="message"></div>
+    <div class="actions">
+      <button id="change" class="ghost">Changer</button>
+      <button id="validate" class="primary">Valider</button>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
