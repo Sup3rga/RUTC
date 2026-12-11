@@ -1,4 +1,5 @@
 import type { CompetitionData, CompetitionMode, PoolMode, PoolSchedulingOrder } from '@/types'
+import { DEFAULT_FRIENDLY_OPTIONS } from '@/lib/engine/friendly'
 
 /** Génère un identifiant unique court. */
 export const generateId = () => Math.random().toString(36).slice(2, 9)
@@ -50,6 +51,8 @@ export function newCompetition(f: NewCompetitionForm): CompetitionData {
     isStarted: false,
     trophyImage: '',
     matchLimits: [],
+    friendlyMatches: [],
+    friendlyOptions: { ...DEFAULT_FRIENDLY_OPTIONS },
   }
 }
 

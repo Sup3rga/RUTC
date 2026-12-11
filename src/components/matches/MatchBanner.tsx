@@ -1,5 +1,5 @@
 import type { CompetitionData, Match } from '@/types'
-import { participantFullName } from '@/lib/engine/labels'
+import { sideName } from '@/lib/engine/friendly'
 
 const tone = (done: boolean, me: number, other: number) =>
   !done ? 'bg-slate-500' : me > other ? 'bg-[#13a765]' : me < other ? 'bg-[#b20d20]' : 'bg-slate-500'
@@ -14,8 +14,8 @@ interface Props {
 
 /** Présentation graphique commune aux affiches de matchs et aux résultats. */
 export default function MatchBanner({ competitionData, match, variant = 'result', time = match.scheduledTime || '11:40', timer }: Props) {
-  const nameA = participantFullName(competitionData, match.participantAId)
-  const nameB = participantFullName(competitionData, match.participantBId)
+  const nameA = sideName(competitionData, match, 'A')
+  const nameB = sideName(competitionData, match, 'B')
 
   if (variant === 'poster') {
     const [hours = '11', minutes = '40'] = time.split(':')

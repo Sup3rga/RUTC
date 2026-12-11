@@ -46,7 +46,9 @@ export default function ParticipantPicker({ info, error: externalError, onChoose
           <Card key={group[0].matchId} shadow="sm">
             <CardBody className="gap-3 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-semibold text-default-700">{group[0].title}</span>
+                {group[0].friendly
+                  ? <Chip size="sm" color="secondary" variant="flat">Match amical</Chip>
+                  : <span className="truncate text-sm font-semibold text-default-700">{group[0].title}</span>}
                 {group[0].time && <Chip size="sm" variant="flat" startContent={<Clock size={12} />}>{group[0].time}</Chip>}
               </div>
               <div className="flex flex-col gap-2">

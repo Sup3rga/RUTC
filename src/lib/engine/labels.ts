@@ -17,6 +17,7 @@ export function stepLabel(stage: string): string {
 
 /** Ex. : "Section 1 · Catégorie 2 · Label A · Pool 1" */
 export function stageDescription(data: CompetitionData, stage: string): string {
+  if (stage === 'friendly') return 'Match amical'
   const parts = stage.split('|')
   const suffix = parts[parts.length - 1]
   const categoryName = (id: string) => data.competition.categories.find((c) => c.id === id)?.name

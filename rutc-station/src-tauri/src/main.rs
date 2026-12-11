@@ -54,6 +54,8 @@ struct Station {
   fullscreen: Mutex<bool>,
   /// Décalage d'horloge « heure du bureau − heure de ce poste » (ms), mesuré à chaque lecture de l'état (en-tête `x-server-time`).
   offset: Mutex<Option<f64>>,
+  /// Inscription à la salle d'attente des matchs amicaux : (id de la compétition, nom complet). Renouvelée par le signe de vie.
+  friendly: Mutex<Option<(String, String)>>,
 }
 
 /* ------------------------------ réseau (bloquant, exécuté hors du fil principal) ------------------------------ */
@@ -140,6 +142,16 @@ fn slots(m: &Value, side: &str) -> Vec<Option<f64>> {
   list
 }
 
+/// Issue du match pour ce côté, d'après `result` publié par le Manager ("A", "B" ou "draw").
+fn match_result(m: &Value, side: &str) -> Value {
+  if m["done"] != true { return Value::Null; }
+  match m["result"].as_str() {
+    Some("draw") => json!("draw"),
+    Some(winner) => json!(if winner == side { "win" } else { "lose" }),
+    None => json!("draw"),
+  }
+}
+
 fn seat_is_mine(m: &Value, side: &str, me: &str) -> bool {
   m["seats"][side]["clientId"] == me
 }
@@ -162,7 +174,7 @@ fn load(app: &AppHandle) -> Result<Station, String> {
     getrandom::getrandom(&mut bytes).map_err(|e| e.to_string())?;
     cfg.client_id = bytes.iter().map(|b| format!("{b:02x}")).collect();
   }
-  let station = Station { path, cfg: Mutex::new(cfg), current: Mutex::new(None), fullscreen: Mutex::new(true), offset: Mutex::new(None) };
+  let station = Station { path, cfg: Mutex::new(cfg), current: Mutex::new(None), fullscreen: Mutex::new(true), offset: Mutex::new(None), friendly: Mutex::new(None) };
   save(&station)?;
   Ok(station)
 }
@@ -242,7 +254,7 @@ async fn participants(station: State<'_, Station>) -> Result<Vec<Value>, String>
       let taken = seat.is_object() && seat["clientId"] != me.as_str();
       out.push(json!({
         "matchId": m["id"], "competitionId": competition_id, "side": side, "name": name,
-        "title": m["title"], "time": m["time"], "taken": taken,
+        "title": m["title"], "time": m["time"], "taken": taken, "friendly": m["friendly"] == true,
       }));
     }
   }
@@ -270,6 +282,7 @@ async fn seat(app: AppHandle, station: State<'_, Station>, match_id: String, com
   })
   .await?;
   *station.current.lock().unwrap() = Some(cur);
+  *station.friendly.lock().unwrap() = None; // un joueur installé sur un match n'est plus dans la salle d'attente
   *station.offset.lock().unwrap() = None;
   *station.fullscreen.lock().unwrap() = true;
   layout(&app, true);
@@ -331,6 +344,9 @@ async fn status(station: State<'_, Station>) -> Result<Value, String> {
     "started": started,
     "canChange": !started,
     "done": m["done"] == true,
+    // Issue du match (jamais de totaux) : "win", "lose" ou "draw" du point de vue de ce poste ; null tant que le match n'est pas terminé.
+    "result": match_result(m, &cur.side),
+    "friendly": m["friendly"] == true,
     "timer": m["timer"],
     "clockOffset": offset,
     "p1Filled": list[..p1_total].iter().filter(|x| x.is_some()).count(),
@@ -338,6 +354,101 @@ async fn status(station: State<'_, Station>) -> Result<Value, String> {
     "p2Filled": list[p1_total].is_some(),
     "sessionSeconds": m["sessionSeconds"].as_u64().unwrap_or(0),
   }))
+}
+
+/* ------------------------------ matchs amicaux (salle d'attente) ------------------------------ */
+
+/// Commande hors match (salle d'attente des matchs amicaux).
+fn friendly_command(cfg: &Config, competition_id: &str, kind: &str, name: &str) -> Value {
+  json!({
+    "type": kind,
+    "competitionId": competition_id,
+    "clientId": cfg.client_id,
+    "clientName": name.chars().take(40).collect::<String>(),
+  })
+}
+
+/// État des matchs amicaux vu par ce poste : option activée, inscription, joueurs en attente, invitations reçues / envoyées,
+/// et le match déjà créé pour nous (le cas échéant). Le renouvellement de l'inscription est fait par le signe de vie.
+#[tauri::command]
+async fn friendly_state(station: State<'_, Station>) -> Result<Value, String> {
+  let cfg = station.cfg.lock().unwrap().clone();
+  let me = cfg.client_id.clone();
+  let state = blocking(move || get_state(&cfg)).await?;
+  let competition_id = state["competitionId"].as_str().unwrap_or("").to_string();
+  let friendly = &state["friendly"];
+  let enabled = friendly["enabled"] == true;
+  let lobby = friendly["lobby"].as_array().cloned().unwrap_or_default();
+  let invites = friendly["invites"].as_array().cloned().unwrap_or_default();
+  let joined = lobby.iter().any(|p| p["clientId"] == me.as_str());
+
+  // Un match amical à jouer où ma place est réservée : l'invitation a été acceptée.
+  let mut matched = Value::Null;
+  for m in state["matches"].as_array().cloned().unwrap_or_default() {
+    if m["friendly"] != true || m["done"] == true { continue; }
+    for side in ["A", "B"] {
+      if seat_is_mine(&m, side, &me) {
+        let s = &m[if side == "A" { "a" } else { "b" }];
+        matched = json!({ "matchId": m["id"], "competitionId": competition_id, "side": side, "name": s["name"], "title": m["title"], "time": m["time"], "taken": false, "friendly": true });
+      }
+    }
+  }
+  let others: Vec<Value> = lobby.iter().filter(|p| p["clientId"] != me.as_str()).cloned().collect();
+  let incoming: Vec<Value> = invites.iter().filter(|i| i["toId"] == me.as_str() && i["status"] == "pending").cloned().collect();
+  let outgoing: Vec<Value> = invites.iter().filter(|i| i["fromId"] == me.as_str()).cloned().collect();
+  Ok(json!({ "enabled": enabled, "competitionId": competition_id, "joined": joined, "lobby": others, "incoming": incoming, "outgoing": outgoing, "matched": matched }))
+}
+
+/// Entre dans la liste d'attente avec son nom complet (au moins deux mots) et vérifie que le Manager l'a bien enregistré.
+#[tauri::command]
+async fn friendly_join(station: State<'_, Station>, competition_id: String, full_name: String) -> Result<(), String> {
+  let name: String = full_name.split_whitespace().collect::<Vec<_>>().join(" ");
+  if name.split(' ').count() < 2 { return Err("Saisissez votre nom complet (prénom et nom).".into()); }
+  let cfg = station.cfg.lock().unwrap().clone();
+  *station.friendly.lock().unwrap() = Some((competition_id.clone(), name.clone()));
+  blocking(move || {
+    let mut cmd = friendly_command(&cfg, &competition_id, "stationFriendlyJoin", &name);
+    cmd["fullName"] = json!(name);
+    post_command(&cfg, &cmd)?;
+    for _ in 0..8 {
+      std::thread::sleep(Duration::from_millis(250));
+      let state = get_state(&cfg)?;
+      if state["friendly"]["enabled"] != true { return Err("Les matchs amicaux sont désactivés.".to_string()); }
+      if state["friendly"]["lobby"].as_array().map(|l| l.iter().any(|p| p["clientId"] == cfg.client_id.as_str())).unwrap_or(false) { return Ok(()); }
+    }
+    Err("Inscription refusée : ce nom est peut-être déjà utilisé par un autre joueur en attente.".to_string())
+  })
+  .await
+  .map_err(|e| { *station.friendly.lock().unwrap() = None; e })
+}
+
+/// Quitte la liste d'attente.
+#[tauri::command]
+async fn friendly_leave(station: State<'_, Station>, competition_id: String) -> Result<(), String> {
+  *station.friendly.lock().unwrap() = None;
+  let cfg = station.cfg.lock().unwrap().clone();
+  let cmd = friendly_command(&cfg, &competition_id, "stationFriendlyLeave", "");
+  let _ = blocking(move || post_command(&cfg, &cmd)).await;
+  Ok(())
+}
+
+/// Propose un match amical à un joueur en attente.
+#[tauri::command]
+async fn friendly_invite(station: State<'_, Station>, competition_id: String, target_id: String) -> Result<(), String> {
+  let cfg = station.cfg.lock().unwrap().clone();
+  let mut cmd = friendly_command(&cfg, &competition_id, "stationFriendlyInvite", "");
+  cmd["targetId"] = json!(target_id);
+  blocking(move || post_command(&cfg, &cmd)).await
+}
+
+/// Accepte ou refuse une invitation reçue.
+#[tauri::command]
+async fn friendly_respond(station: State<'_, Station>, competition_id: String, invite_id: String, accept: bool) -> Result<(), String> {
+  let cfg = station.cfg.lock().unwrap().clone();
+  let mut cmd = friendly_command(&cfg, &competition_id, "stationFriendlyRespond", "");
+  cmd["inviteId"] = json!(invite_id);
+  cmd["accept"] = json!(accept);
+  blocking(move || post_command(&cfg, &cmd)).await
 }
 
 /// Bouton « Valider » : demande à la page Monkeytype de lire son résultat (la réponse arrive par `report_result`).
@@ -466,10 +577,19 @@ fn main() {
         if let Some(cur) = cur {
           if !cfg.ip.is_empty() { let _ = post_command(&cfg, &command(&cfg, &cur, "stationSeat")); }
         }
+        // Salle d'attente des matchs amicaux : l'inscription expire après 30 s sans signe de vie.
+        let waiting = station.friendly.lock().unwrap().clone();
+        if let Some((competition_id, name)) = waiting {
+          if !cfg.ip.is_empty() {
+            let mut cmd = friendly_command(&cfg, &competition_id, "stationFriendlyJoin", &name);
+            cmd["fullName"] = json!(name);
+            let _ = post_command(&cfg, &cmd);
+          }
+        }
       });
       Ok(())
     })
-    .invoke_handler(tauri::generate_handler![config, set_server, participants, seat, leave, set_view, status, check, report_result])
+    .invoke_handler(tauri::generate_handler![config, set_server, participants, seat, leave, set_view, status, check, report_result, friendly_state, friendly_join, friendly_leave, friendly_invite, friendly_respond])
     .run(tauri::generate_context!())
     .expect("erreur au lancement");
 }

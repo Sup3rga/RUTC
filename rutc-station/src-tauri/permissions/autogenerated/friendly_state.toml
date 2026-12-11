@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-friendly-state"
+description = "Enables the friendly_state command without any pre-configured scope."
+commands.allow = ["friendly_state"]
+
+[[permission]]
+identifier = "deny-friendly-state"
+description = "Denies the friendly_state command without any pre-configured scope."
+commands.deny = ["friendly_state"]

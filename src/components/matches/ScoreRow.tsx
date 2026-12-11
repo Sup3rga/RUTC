@@ -1,6 +1,6 @@
 import { Chip } from '@heroui/react'
 import type { CompetitionData, Match } from '@/types'
-import { participantFullName } from '@/lib/engine/labels'
+import { sideName } from '@/lib/engine/friendly'
 import NumberField from '@/components/common/NumberField'
 
 interface Props {
@@ -16,7 +16,6 @@ interface Props {
 /** Ligne de saisie d'un participant : 3 scores partie 1, 1 score partie 2, facteur propre à ce match. */
 export default function ScoreRow({ competitionData, match, side, disabled, factorDisabled = disabled, onEdit }: Props) {
   const isSideA = side === 'A'
-  const participantId = isSideA ? match.participantAId : match.participantBId
   const part1Scores = isSideA ? match.scoresPart1A : match.scoresPart1B
   const part2Score = isSideA ? match.scorePart2A : match.scorePart2B
   const factor = isSideA ? match.factorA : match.factorB
@@ -26,7 +25,7 @@ export default function ScoreRow({ competitionData, match, side, disabled, facto
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="w-44 font-medium">{participantFullName(competitionData, participantId)} {forfeit && <Chip size="sm" color="danger" variant="flat">forfait</Chip>}</div>
+      <div className="w-44 font-medium">{sideName(competitionData, match, side)} {forfeit && <Chip size="sm" color="danger" variant="flat">forfait</Chip>}</div>
       {[0, 1, 2].map((i) => (
         <NumberField key={i} className="w-[4.5rem]" ariaLabel={`Partie 1, score ${i + 1}`} value={part1Scores[i]} isDisabled={off}
           onChange={(n) => onEdit((x) => { (isSideA ? x.scoresPart1A : x.scoresPart1B)[i] = n })} />

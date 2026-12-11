@@ -127,6 +127,12 @@ pub struct CompetitionData {
   /// Plafonds de matchs par intervalle de dates, conservés dans la colonne `state`.
   #[serde(default)]
   pub match_limits: Value,
+  /// Matchs amicaux (JSON libre, hors compétition), conservés dans la colonne `state`.
+  #[serde(default)]
+  pub friendly_matches: Value,
+  /// Réglages des matchs amicaux (autorisation Station, durées), conservés dans la colonne `state`.
+  #[serde(default)]
+  pub friendly_options: Value,
 }
 
 /// Connexion unique partagée (une seule écriture à la fois, pas de « database is locked »).
@@ -356,6 +362,8 @@ fn load_all_inner(conn: &Connection) -> Result<Vec<CompetitionData>, String> {
         is_started: state.get("isStarted").and_then(|v| v.as_bool()).unwrap_or(false),
         trophy_image: state.get("trophyImage").and_then(|v| v.as_str()).unwrap_or("").to_string(),
         match_limits: state.get("matchLimits").cloned().unwrap_or_else(arr),
+        friendly_matches: state.get("friendlyMatches").cloned().unwrap_or_else(arr),
+        friendly_options: state.get("friendlyOptions").cloned().unwrap_or_else(obj),
       })
     })
     .map_err(e)?;
@@ -447,6 +455,8 @@ fn save_inner(conn: &mut Connection, data: &CompetitionData) -> Result<(), Strin
     "isStarted": data.is_started,
     "trophyImage": data.trophy_image,
     "matchLimits": data.match_limits,
+    "friendlyMatches": data.friendly_matches,
+    "friendlyOptions": data.friendly_options,
     "competitionOptions": {
       "poolHomeAndAway": data.competition.pool_home_and_away,
       "finalsHomeAndAway": data.competition.finals_home_and_away,

@@ -38,9 +38,19 @@ export interface RemoteMatch {
   started?: boolean
   /** Durée imposée d'une séance Monkeytype en partie 1 (secondes, 0 = pas de contrôle). */
   sessionSeconds?: number
+  /** Match amical (programmé par le Manager ou créé par deux postes). */
+  friendly?: boolean
+  /** Issue d'un match terminé, SANS aucun total : `A` / `B` = côté gagnant, `draw` = égalité. null tant que le match n'est pas terminé. */
+  result?: 'A' | 'B' | 'draw' | null
   a: RemoteSide
   b: RemoteSide
 }
+
+/** Joueur en attente d'un match amical (poste Station). */
+export interface RemoteFriendlyPlayer { clientId: string; name: string }
+/** Invitation à un match amical. `refused` : refusée (affichée quelques secondes à l'invitant). */
+export interface RemoteFriendlyInvite { id: string; fromId: string; fromName: string; toId: string; toName: string; status: 'pending' | 'refused' }
+export interface RemoteFriendly { enabled: boolean; lobby: RemoteFriendlyPlayer[]; invites: RemoteFriendlyInvite[] }
 
 export interface RemoteSnapshot {
   v: 1
@@ -48,11 +58,14 @@ export interface RemoteSnapshot {
   competitionName: string
   today: string
   matches: RemoteMatch[]
+  /** Salle d'attente des matchs amicaux (optionnel pour les anciens clients). */
+  friendly?: RemoteFriendly
 }
 
 /** Identité de l'appareil, jointe à chaque commande. */
 interface Who { clientId: string; clientName: string }
-interface OnMatch extends Who { competitionId: string; matchId: string }
+interface OnCompetition extends Who { competitionId: string }
+interface OnMatch extends OnCompetition { matchId: string }
 
 export type RemoteCommand =
   | (OnMatch & { type: 'lock' })     // prend (ou renouvelle) le verrou du match
@@ -63,6 +76,11 @@ export type RemoteCommand =
   // Commandes des postes participants (jeton « station » uniquement) : elles ne prennent JAMAIS le verrou de saisie.
   | (OnMatch & { type: 'stationSeat'; side: 'A' | 'B' })    // choisit son nom (le renouvelle toutes les 10 s)
   | (OnMatch & { type: 'stationUnseat'; side: 'A' | 'B' })  // change de nom (refusé une fois la partie lancée)
+  // Matchs amicaux proposés depuis les postes (hors match : pas de matchId).
+  | (OnCompetition & { type: 'stationFriendlyJoin'; fullName: string })   // entre dans la liste d'attente (renouvelé toutes les 10 s)
+  | (OnCompetition & { type: 'stationFriendlyLeave' })                    // quitte la liste d'attente
+  | (OnCompetition & { type: 'stationFriendlyInvite'; targetId: string }) // propose un match à un joueur en attente
+  | (OnCompetition & { type: 'stationFriendlyRespond'; inviteId: string; accept: boolean }) // accepte ou refuse
   | (OnMatch & { type: 'stationScore'; side: 'A' | 'B'; field: 'p1' | 'p2'; index?: number; value: number; testMode?: string; testSeconds?: number })
 
 /** Durée de vie d'un verrou sans signe de vie de l'appareil (la page mobile le renouvelle toutes les 10 s). */

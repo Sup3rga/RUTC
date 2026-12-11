@@ -123,6 +123,20 @@ export interface Match {
   /** Bonus attribués à chaque participant lors de la validation du match. */
   bonusPointsA?: number
   bonusPointsB?: number
+  /** Match amical : hors compétition (aucun bonus, aucune étape suivante). Les noms sont saisis librement. */
+  friendly?: boolean
+  nameA?: string // nom complet du joueur A (match amical seulement)
+  nameB?: string
+}
+
+/** Réglages des matchs amicaux d'une compétition. */
+export interface FriendlyOptions {
+  /** Les postes Station peuvent-ils proposer / accepter des matchs amicaux ? (Le Manager peut toujours en programmer.) */
+  enabled: boolean
+  part1DurationSeconds: number
+  part2DurationSeconds: number
+  /** Durée imposée de chaque séance Monkeytype en partie 1 (0 = pas de contrôle). */
+  part1SessionSeconds: number
 }
 
 export interface CompetitionData {
@@ -140,6 +154,9 @@ export interface CompetitionData {
   trophyImage?: string
   /** Plafonds de matchs par intervalle de dates (planning). */
   matchLimits?: MatchLimit[]
+  /** Matchs amicaux (séparés des matchs de la compétition : le moteur ne les voit jamais). */
+  friendlyMatches?: Match[]
+  friendlyOptions?: FriendlyOptions
 }
 
 export interface AppState {

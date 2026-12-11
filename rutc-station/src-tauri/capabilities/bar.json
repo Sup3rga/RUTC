@@ -2,5 +2,5 @@
   "identifier": "bar",
   "description": "Barre du haut (page locale de l'application)",
   "webviews": ["bar"],
-  "permissions": ["core:default", "allow-config", "allow-set-server", "allow-participants", "allow-seat", "allow-leave", "allow-set-view", "allow-status", "allow-check"]
+  "permissions": ["core:default", "allow-config", "allow-set-server", "allow-participants", "allow-seat", "allow-leave", "allow-set-view", "allow-status", "allow-check", "allow-friendly-state", "allow-friendly-join", "allow-friendly-leave", "allow-friendly-invite", "allow-friendly-respond"]
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-friendly-invite"
+description = "Enables the friendly_invite command without any pre-configured scope."
+commands.allow = ["friendly_invite"]
+
+[[permission]]
+identifier = "deny-friendly-invite"
+description = "Denies the friendly_invite command without any pre-configured scope."
+commands.deny = ["friendly_invite"]

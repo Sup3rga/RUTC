@@ -13,8 +13,10 @@ import { lockOf, releaseLock, claimLock, subscribeLocks, sweepLocks } from '@/li
 import { seatOf, claimSeat, releaseSeat, releaseMatchSeats, subscribeSeats, sweepSeats } from '@/lib/remoteSeats'
 import { startMatchTimer, activatePreparedTimers } from '@/lib/matchTimer'
 import type { RemoteCommand, RemoteMatch, RemoteSide, RemoteSnapshot, RemoteTimer } from '@/lib/remoteProtocol'
-import { legLabel, participantFullName, stageDescription } from '@/lib/engine/labels'
+import { legLabel, stageDescription } from '@/lib/engine/labels'
 import { findParticipantRule } from '@/lib/engine/groups'
+import { addFriendlyMatch, allMatches, cleanFullName, findAnyMatch, friendlyOptionsOf, matchOutcome, sideName } from '@/lib/engine/friendly'
+import { clearLobby, friendlySnapshot, invite, joinLobby, leaveLobby, respond, subscribeFriendly, sweepFriendly } from '@/lib/remoteFriendly'
 
 /* ------------------------------ commandes Rust ------------------------------ */
 
@@ -43,6 +45,7 @@ const round1 = (n: number) => Math.round((n || 0) * 10) / 10
 
 /** Durée (secondes) d'une partie d'un match, selon la catégorie (mêmes valeurs par défaut que l'écran Matchs). */
 function partDuration(data: CompetitionData, match: Match, part: 1 | 2): number {
+  if (match.friendly) { const o = friendlyOptionsOf(data); return part === 1 ? o.part1DurationSeconds : o.part2DurationSeconds }
   const participantA = data.participants.find((p) => p.id === match.participantAId)
   const rule = participantA ? findParticipantRule(data, participantA) : undefined
   return part === 1 ? rule?.part1DurationSeconds ?? 180 : rule?.part2DurationSeconds ?? 120
@@ -50,6 +53,7 @@ function partDuration(data: CompetitionData, match: Match, part: 1 | 2): number 
 
 /** Durée imposée de chaque séance Monkeytype en partie 1 (secondes ; 0 = pas de contrôle). */
 function sessionSecondsOf(data: CompetitionData, match: Match): number {
+  if (match.friendly) return Math.max(0, Math.round(friendlyOptionsOf(data).part1SessionSeconds))
   const participantA = data.participants.find((p) => p.id === match.participantAId)
   const rule = participantA ? findParticipantRule(data, participantA) : undefined
   return Math.max(0, Math.round(rule?.part1SessionSeconds ?? 0))
@@ -73,12 +77,12 @@ function timerAcceptsScores(t: any): boolean {
 export function buildRemoteSnapshot(state: AppState): RemoteSnapshot {
   const data = state.competitions[state.currentCompetitionId]
   const today = currentDate()
-  if (!data) return { v: 1, competitionId: '', competitionName: '', today, matches: [] }
+  if (!data) return { v: 1, competitionId: '', competitionName: '', today, matches: [], friendly: friendlySnapshot(false) }
 
   const side = (match: Match, s: 'A' | 'B'): RemoteSide => {
     const a = s === 'A'
     return {
-      name: participantFullName(data, a ? match.participantAId : match.participantBId),
+      name: sideName(data, match, s),
       p1: [0, 1, 2].map((i) => (a ? match.scoresPart1A : match.scoresPart1B)[i] ?? null),
       p2: (a ? match.scorePart2A : match.scorePart2B) ?? null,
       forfeit: a ? match.forfeitA : match.forfeitB,
@@ -100,7 +104,7 @@ export function buildRemoteSnapshot(state: AppState): RemoteSnapshot {
 
   const seatInfo = (matchId: string, s: 'A' | 'B') => { const seat = seatOf(matchId, s); return seat ? { clientId: seat.clientId, name: seat.name } : null }
 
-  const matches = data.matches
+  const matches = allMatches(data)
     .filter((m) => m.scheduledDay && m.scheduledDay <= today && (!m.isDone || m.scheduledDay === today || m.validatedAt === today))
     .sort((x, y) => (x.scheduledDay! + (x.scheduledTime || '11:40')).localeCompare(y.scheduledDay! + (y.scheduledTime || '11:40')) || x.id.localeCompare(y.id))
     .slice(0, 200)
@@ -108,7 +112,7 @@ export function buildRemoteSnapshot(state: AppState): RemoteSnapshot {
       const lock = lockOf(m.id)
       return {
         id: m.id,
-        title: stageDescription(data, m.stage) + legLabel(data, m),
+        title: stageDescription(data, m.stage) + (m.friendly ? '' : legLabel(data, m)),
         day: m.scheduledDay!,
         time: m.scheduledTime || '11:40',
         done: m.isDone,
@@ -120,12 +124,14 @@ export function buildRemoteSnapshot(state: AppState): RemoteSnapshot {
         seats: { A: seatInfo(m.id, 'A'), B: seatInfo(m.id, 'B') },
         started: isMatchStarted(data, m),
         sessionSeconds: sessionSecondsOf(data, m),
+        friendly: !!m.friendly,
+        result: m.isDone ? matchOutcome(data, m) : null,
         a: side(m, 'A'),
         b: side(m, 'B'),
       }
     })
 
-  return { v: 1, competitionId: data.competition.id, competitionName: data.competition.name, today, matches }
+  return { v: 1, competitionId: data.competition.id, competitionName: data.competition.name, today, matches, friendly: friendlySnapshot(friendlyOptionsOf(data).enabled) }
 }
 
 /* ------------------------------ commandes des téléphones ------------------------------ */
@@ -141,7 +147,7 @@ function applyStationCommand(command: any, match: Match, data: CompetitionData, 
 
   if (command.type === 'stationSeat') {
     // Le nom enregistré est celui du match (jamais celui envoyé par le poste). Premier arrivé, premier servi.
-    claimSeat(match.id, side, clientId, participantFullName(data, side === 'A' ? match.participantAId : match.participantBId))
+    claimSeat(match.id, side, clientId, sideName(data, match, side))
     return publishNow()
   }
   const seat = seatOf(match.id, side)
@@ -165,7 +171,7 @@ function applyStationCommand(command: any, match: Match, data: CompetitionData, 
     if (t.part !== 2) return publishNow()
   } else return
   updateActiveCompetition((d) => {
-    const target = d.matches.find((m) => m.id === match.id)
+    const target = findAnyMatch(d, match.id)
     if (!target || !isMatchPlayable(target)) return
     if (field === 'p1') {
       const scores = side === 'A' ? target.scoresPart1A : target.scoresPart1B
@@ -180,14 +186,46 @@ function applyStationCommand(command: any, match: Match, data: CompetitionData, 
   })
 }
 
-function applyCommand(command: RemoteCommand) {
+/** Salle d'attente des matchs amicaux : inscription, invitation, réponse. Refusé si l'option est désactivée sur le Manager. */
+function applyFriendlyCommand(command: any, clientId: string, clientName: string) {
+  const state = competitionStore.get()
+  const data = state.competitions[state.currentCompetitionId]
+  if (clientId.length < 8 || !data || command.competitionId !== state.currentCompetitionId) return publishNow()
+  if (!friendlyOptionsOf(data).enabled) { clearLobby(); return publishNow() }
+
+  if (command.type === 'stationFriendlyJoin') {
+    const fullName = cleanFullName(command.fullName || clientName)
+    if (fullName) joinLobby(clientId, fullName)
+  } else if (command.type === 'stationFriendlyLeave') {
+    leaveLobby(clientId)
+  } else if (command.type === 'stationFriendlyInvite') {
+    if (typeof command.targetId === 'string') invite(clientId, command.targetId)
+  } else if (command.type === 'stationFriendlyRespond') {
+    const pair = typeof command.inviteId === 'string' ? respond(command.inviteId, clientId, command.accept === true) : null
+    if (pair) {
+      // Accepté : le match amical est créé pour aujourd'hui, les deux postes y sont installés d'office (A = invitant, B = invité).
+      let created: Match | null = null
+      updateActiveCompetition((d) => { created = addFriendlyMatch(d, pair.from.name, pair.to.name) })
+      if (created) {
+        claimSeat((created as Match).id, 'A', pair.from.clientId, pair.from.name)
+        claimSeat((created as Match).id, 'B', pair.to.clientId, pair.to.name)
+      }
+    }
+  }
+  publishNow()
+}
+
+function applyCommand(input: RemoteCommand) {
+  const command = input as any // les commandes « amicales » n'ont pas de matchId : chaque branche contrôle ses champs
   const state = competitionStore.get()
   const clientId = clean(command?.clientId, 64)
   const clientName = clean(command?.clientName, 40) || 'Appareil'
+  // Matchs amicaux des postes (salle d'attente) : ne portent sur aucun match existant.
+  if (typeof command.type === 'string' && command.type.startsWith('stationFriendly')) return applyFriendlyCommand(command, clientId, clientName)
   // Compétition changée entre-temps sur le bureau, ou commande mal formée : on ignore (l'instantané à jour est rediffusé).
   if (!command.matchId || clientId.length < 8 || command.competitionId !== state.currentCompetitionId) return publishNow()
   const data = state.competitions[state.currentCompetitionId]
-  const match = data?.matches.find((m) => m.id === command.matchId)
+  const match = findAnyMatch(data, command.matchId)
   if (!match) return publishNow()
 
   if (typeof command.type === 'string' && command.type.startsWith('station')) return applyStationCommand(command, match, data, clientId)
@@ -203,7 +241,7 @@ function applyCommand(command: RemoteCommand) {
     if (field !== 'p1' && field !== 'p2') return
     if (field === 'p1' && !(Number.isInteger(index) && index! >= 0 && index! <= 2)) return
     updateActiveCompetition((d) => {
-      const target = d.matches.find((m) => m.id === match.id)
+      const target = findAnyMatch(d, match.id)
       if (!target || !isMatchPlayable(target)) return
       if (side === 'A' ? target.forfeitA : target.forfeitB) return
       if (field === 'p1') (side === 'A' ? target.scoresPart1A : target.scoresPart1B)[index!] = value
@@ -280,7 +318,8 @@ function publishNow() {
   if (!ready) return
   // Match terminé : les noms des postes sont libérés.
   const current = competitionStore.get()
-  current.competitions[current.currentCompetitionId]?.matches.forEach((m) => { if (m.isDone) releaseMatchSeats(m.id) })
+  const active = current.competitions[current.currentCompetitionId]
+  if (active) allMatches(active).forEach((m) => { if (m.isDone) releaseMatchSeats(m.id) })
   invoke('remote_publish', { snapshot: buildRemoteSnapshot(competitionStore.get()) }).catch(() => {})
 }
 
@@ -300,8 +339,10 @@ export function startRemoteBridge() {
   liveMatchStore.subscribe(schedule) // départ / pause du minuteur, y compris depuis le bureau
   subscribeLocks(schedule) // prise / libération d'un verrou
   subscribeSeats(schedule) // nom pris / libéré par un poste participant
+  subscribeFriendly(schedule) // salle d'attente des matchs amicaux
   setInterval(activatePreparedTimers, 250) // fin du compte à rebours de préparation : le minuteur démarre
   setInterval(sweepSeats, 5_000) // un poste silencieux perd son nom après 30 s
+  setInterval(sweepFriendly, 5_000) // un joueur silencieux quitte la salle d'attente après 30 s
   setInterval(sweepLocks, 5_000) // un téléphone silencieux (batterie, réseau) perd son verrou après 30 s
   // Changement de jour sans autre modification : on republie régulièrement (le serveur ignore les doublons).
   setInterval(publishNow, 30_000)

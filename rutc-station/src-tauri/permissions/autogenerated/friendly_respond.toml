@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-friendly-respond"
+description = "Enables the friendly_respond command without any pre-configured scope."
+commands.allow = ["friendly_respond"]
+
+[[permission]]
+identifier = "deny-friendly-respond"
+description = "Denies the friendly_respond command without any pre-configured scope."
+commands.deny = ["friendly_respond"]

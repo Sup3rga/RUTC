@@ -13,11 +13,14 @@ export const isMatchPlayable = (match: Match) => !match.isDone && !isMatchLocked
 
 /** Valide le match `matchId` (modifie `data` en place). Retourne false si le match n'existe pas ou est déjà terminé. */
 export function validateMatch(data: CompetitionData, matchId: string): boolean {
-  const target = data.matches.find((k) => k.id === matchId)
+  const friendly = (data.friendlyMatches || []).find((k) => k.id === matchId)
+  const target = friendly || data.matches.find((k) => k.id === matchId)
   if (!target || target.isDone) return false
   calculateMatchScores(target)
   target.isDone = true
   target.validatedAt = currentDate()
+  // Match amical : hors compétition, ni bonus ni étape suivante.
+  if (friendly) return true
 
   // MCA 3 : bonus. Forfait : le forfaitaire n'a AUCUN bonus, son adversaire reçoit le bonus de victoire (3 par défaut).
   const bonus = data.competition.bonusPoints
@@ -93,6 +96,7 @@ function downstreamOf(data: CompetitionData, match: Match) {
 export function replayBlockedReason(data: CompetitionData, match: Match): string {
   if (!match.isDone) return 'Ce match n\'est pas terminé.'
   if (!match.scheduledDay || match.scheduledDay < currentDate()) return 'La date du match est déjà passée : il ne peut plus être rejoué.'
+  if (match.friendly) return ''
   if (downstreamOf(data, match).dependents.some(hasProgress)) return 'Les matchs de l\'étape suivante ont déjà commencé : impossible de rejouer celui-ci.'
   return ''
 }
@@ -103,10 +107,17 @@ export function replayBlockedReason(data: CompetitionData, match: Match): string
  * Retourne la raison du refus, ou '' si c'est fait.
  */
 export function replayMatch(data: CompetitionData, matchId: string): string {
-  const match = data.matches.find((m) => m.id === matchId)
+  const match = data.matches.find((m) => m.id === matchId) || (data.friendlyMatches || []).find((m) => m.id === matchId)
   if (!match) return 'Match introuvable.'
   const reason = replayBlockedReason(data, match)
   if (reason) return reason
+  if (match.friendly) {
+    // Match amical : il suffit de le rouvrir (aucun bonus ni étape suivante).
+    match.isDone = false
+    match.validatedAt = undefined
+    calculateMatchScores(match)
+    return ''
+  }
 
   const { winnerKeys, stages, dependents } = downstreamOf(data, match)
   const removed = new Set(dependents.map((m) => m.id))

@@ -11,6 +11,8 @@ import { nextPaint } from '@/components/common/Snackbar'
 import { matchDisplaySettingsStore } from '@/lib/store'
 import DayResultsSheet from '@/components/matches/DayResultsSheet'
 import RemoteAccessModal from '@/components/remote/RemoteAccessModal'
+import FriendlyPanel from '@/components/matches/FriendlyPanel'
+import { allMatches } from '@/lib/engine/friendly'
 
 /** Ouvre la 2ᵉ fenêtre de présentation (ou un onglet si on est dans un navigateur). */
 async function openPresentation() {
@@ -43,7 +45,7 @@ export default function MatchesPage({ competitionData, onGo }: { competitionData
   const displaySettings = matchDisplaySettingsStore.use()
   const [isRemoteOpen, setIsRemoteOpen] = useState(false)
 
-  const matchesOfDay = competitionData.matches.filter((m) => m.scheduledDay === selectedDay)
+  const matchesOfDay = allMatches(competitionData).filter((m) => m.scheduledDay === selectedDay)
   const unscheduled = competitionData.matches.filter((m) => !m.isDone && !m.scheduledDay).length
 
   return (
@@ -54,7 +56,7 @@ export default function MatchesPage({ competitionData, onGo }: { competitionData
       <div className="print:hidden">
       <PageTitle actions={
         <>
-          <Button color="primary" startContent={<MonitorPlay size={16} />} isDisabled={unscheduled > 0 || !competitionData.matches.length} onPress={openPresentation}>
+          <Button color="primary" startContent={<MonitorPlay size={16} />} isDisabled={unscheduled > 0 || !allMatches(competitionData).length} onPress={openPresentation}>
             Ouvrir l'écran de présentation
           </Button>
           <Button startContent={<Smartphone size={16} />} variant="bordered" onPress={() => setIsRemoteOpen(true)}>Saisie mobile</Button>
@@ -75,6 +77,8 @@ export default function MatchesPage({ competitionData, onGo }: { competitionData
           <Button color="warning" variant="flat" onPress={() => onGo('Planning')}>Aller au planning</Button>
         </div>
       )}
+
+      <FriendlyPanel competitionData={competitionData} selectedDay={selectedDay} />
 
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-default-200 p-3">
         <span className="text-sm font-semibold">Éléments à afficher :</span>

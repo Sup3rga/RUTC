@@ -18,6 +18,7 @@ export default function WaitScreen({ st, prepLeft, prepShown, onChange }: Props)
   const waitingOpponent = st.needsOpponent && !st.opponentReady
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 p-8 text-center">
+      {st.friendly && <Chip color="secondary" variant="flat">Match amical</Chip>}
       <h1 className="text-4xl font-bold text-primary">{st.name}</h1>
       {st.needsOpponent && (
         <Chip size="lg" variant="flat" color={st.opponentReady ? 'success' : 'default'}
@@ -44,7 +45,7 @@ export default function WaitScreen({ st, prepLeft, prepShown, onChange }: Props)
         </>
       )}
 
-      {st.canChange && !prep && <Button variant="bordered" startContent={<ArrowLeft size={16} />} onPress={onChange}>Changer de nom</Button>}
+      {st.canChange && !prep && <Button variant="bordered" startContent={<ArrowLeft size={16} />} onPress={onChange}>{st.friendly ? 'Retour à l’accueil' : 'Changer de nom'}</Button>}
     </div>
   )
 }

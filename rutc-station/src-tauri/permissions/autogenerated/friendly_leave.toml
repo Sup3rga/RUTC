@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-friendly-leave"
+description = "Enables the friendly_leave command without any pre-configured scope."
+commands.allow = ["friendly_leave"]
+
+[[permission]]
+identifier = "deny-friendly-leave"
+description = "Denies the friendly_leave command without any pre-configured scope."
+commands.deny = ["friendly_leave"]

@@ -3,6 +3,7 @@ import type { CompetitionData, Match } from '@/types'
 import { formatDate } from '@/lib/dates'
 import { legLabel, stageDescription } from '@/lib/engine/labels'
 import { backgroundImageStore, matchDisplaySettingsStore } from '@/lib/store'
+import { allMatches } from '@/lib/engine/friendly'
 import MatchBanner from './MatchBanner'
 
 interface Props { competitionData: CompetitionData; startDay: string; endDay: string; mode: 'posters' | 'results' }
@@ -11,7 +12,7 @@ interface Props { competitionData: CompetitionData; startDay: string; endDay: st
 export default function DayResultsSheet({ competitionData, startDay, endDay, mode }: Props) {
   const { backgroundImage, headerImage } = backgroundImageStore.use()
   const displaySettings = matchDisplaySettingsStore.use()
-  const matches = competitionData.matches
+  const matches = allMatches(competitionData)
     .filter((m) => !!m.scheduledDay && m.scheduledDay >= startDay && m.scheduledDay <= endDay && (mode === 'posters' ? !m.isDone : m.isDone))
     .sort((a, b) => `${a.scheduledDay} ${a.scheduledTime || '11:40'}`.localeCompare(`${b.scheduledDay} ${b.scheduledTime || '11:40'}`))
   const days = [...new Set(matches.map((m) => m.scheduledDay!))]
